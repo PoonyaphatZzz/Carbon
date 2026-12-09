@@ -1486,21 +1486,16 @@ def _render_researcher_predict_tab() -> None:
                 help="เลือกอุณหภูมิขณะทดสอบการดูดซับที่ 1 bar: 25 °C คือสภาพใช้งานจริง ส่วน 0 °C ให้ค่าสูงกว่าเนื่องจากโมเลกุลก๊าซเกาะติดง่ายขึ้น",
             )
 
-            st.markdown("<div class='step-header'>4. ระดับโมเดลทำนาย (Level 1 / Level 2)</div>", unsafe_allow_html=True)
-            selected_level = st.radio(
-                "เลือกระดับโมเดล",
-                options=[1, 2],
-                format_func=lambda lv: (
-                    "Level 1 · Random Forest (ใช้เฉพาะสภาวะสังเคราะห์)"
-                    if lv == 1
-                    else "Level 2 · LightGBM (รวมคุณสมบัติรูพรุนและธาตุในถ่าน)"
-                ),
-                key="res_model_level",
-                help="Level 1 ทำนายจากสภาวะการสังเคราะห์ 9 ตัวแปร ส่วน Level 2 ใช้ LightGBM ที่รองรับข้อมูล S_BET, ปริมาตรรูพรุน และองค์ประกอบธาตุ (หากไม่กรอกจะเติมค่ามัธยฐานกลุ่มชีวมวลอัตโนมัติ)",
+            has_lab_data = st.checkbox(
+                "มีผลวัดแล็บ (BET / รูพรุน / ธาตุ) เพื่อเพิ่มความแม่นยำ",
+                value=False,
+                key="res_has_lab_data",
+                help="หากกรอกค่าพื้นที่ผิว S_BET, ปริมาตรรูพรุน หรือธาตุ ระบบจะคำนวณด้วยโมเดลละเอียดให้อัตโนมัติ (เว้น 0 เพื่อใช้ค่าเฉลี่ยของกลุ่ม)",
             )
+            selected_level = 2 if has_lab_data else 1
             level2_inputs: dict[str, float] = {}
             if selected_level == 2:
-                with st.expander("คุณสมบัติรูพรุนและองค์ประกอบธาตุ (Level 2 · เว้น 0 เพื่อใช้ค่ามัธยฐานกลุ่ม)", expanded=True):
+                with st.expander("คุณสมบัติรูพรุนและองค์ประกอบธาตุ (เว้น 0 เพื่อใช้ค่าเฉลี่ยกลุ่ม)", expanded=True):
                     l2a, l2b = st.columns(2, gap="small")
                     with l2a:
                         s_bet = st.number_input("พื้นที่ผิว S_BET (m²/g)", min_value=0.0, max_value=4000.0, value=0.0, step=50.0, key="res_s_bet")
@@ -1751,13 +1746,7 @@ def _render_researcher_recommend_tab() -> None:
                 key="res_rec_meas_temp",
                 help="เลือกอุณหภูมิอ้างอิงสำหรับเปรียบเทียบค่าทำนายการดูดซับ CO2 (25 °C สำหรับใช้งานจริง หรือ 0 °C สำหรับเทียบงานวิจัย)",
             )
-            rec_level = st.radio(
-                "โมเดลที่ใช้จัดอันดับ",
-                options=[1, 2],
-                format_func=lambda lv: "Level 1 · Random Forest" if lv == 1 else "Level 2 · LightGBM",
-                horizontal=True,
-                key="res_rec_level",
-            )
+            rec_level = 1
 
     if not rec_acts:
         st.warning("กรุณาเลือกสารกระตุ้นอย่างน้อย 1 ชนิด เพื่อจัดอันดับ 5 สภาวะที่เหมาะสมที่สุด")
@@ -2025,19 +2014,17 @@ def main() -> None:
     with st.container(key="mode_switcher"):
         active_mode = st.radio(
             "เลือกรูปแบบการใช้งาน",
-            options=[MODE_PREDICT, MODE_RECOMMEND, MODE_BENCHMARK],
+            options=[MODE_PREDICT, MODE_RECOMMEND],
             horizontal=True,
             label_visibility="collapsed",
             key="app_mode",
-            help="สลับระหว่างโหมดทำนาย โหมดแนะนำ และตารางผลประเมินโมเดลจริง",
+            help="สลับระหว่างโหมดทำนายและโหมดแนะนำสภาวะสังเคราะห์",
         )
 
     if active_mode == MODE_PREDICT:
         _render_researcher_predict_tab()
-    elif active_mode == MODE_RECOMMEND:
-        _render_researcher_recommend_tab()
     else:
-        _render_benchmark_tab()
+        _render_researcher_recommend_tab()
 
     _render_footer()
 
