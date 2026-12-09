@@ -1,13 +1,12 @@
-"""ระบบคัดกรองความสามารถในการดูดซับ CO2 ของถ่านกัมมันต์จากชีวมวลเหลือทิ้งทางการเกษตร
-โครงงานวิทยาศาสตร์ YSC 2027 รหัส 29YCSC01720T
-โรงเรียนวิทยาศาสตร์จุฬาภรณราชวิทยาลัย ลพบุรี
-"""
+"""ระบบคัดกรองความสามารถในการดูดซับ CO2 ของถ่านกัมมันต์จากชีวมวลเหลือทิ้งทางการเกษตร"""
 
 from __future__ import annotations
 
 import base64
+import csv
 from datetime import datetime
 import html
+import io
 from pathlib import Path
 
 import streamlit as st
@@ -154,7 +153,7 @@ h1, h2, h3, h4, p, li, label, input, button, td, th,
 /* Masthead */
 .lab-masthead {{
     border-bottom: 1px solid var(--border-line);
-    padding-bottom: 1.05rem;
+    padding-bottom: 0.95rem;
     margin-bottom: 1rem;
 }}
 .lab-title {{
@@ -162,30 +161,99 @@ h1, h2, h3, h4, p, li, label, input, button, td, th,
     font-weight: 600;
     line-height: 1.38;
     color: var(--ink-primary);
-    margin: 0 0 0.35rem 0;
+    margin: 0;
     letter-spacing: -0.01em;
 }}
-.lab-meta {{
-    font-size: 0.91rem;
-    color: var(--ink-secondary);
-    margin: 0 0 0.28rem 0;
-    line-height: 1.5;
+
+/* Pure CSS hover/focus tooltips */
+.tip {{
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+    margin-left: 0.32rem;
+    cursor: help;
 }}
-.lab-code {{
-    font-family: var(--font-mono);
-    font-size: 0.85rem;
-    font-weight: 500;
-    color: var(--forest);
+.tip-badge {{
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
     background: #EAF1EC;
-    border: 1px solid #C9DBD0;
-    padding: 0.08rem 0.45rem;
-    border-radius: 3px;
+    border: 1px solid #B8DEC7;
+    color: var(--forest);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1;
+    user-select: none;
+    transition: background-color 120ms ease, color 120ms ease;
 }}
-.lab-desc {{
-    font-size: 0.87rem;
-    color: var(--ink-muted);
-    margin: 0;
-    line-height: 1.55;
+.tip:hover .tip-badge,
+.tip:focus .tip-badge,
+.tip:focus-within .tip-badge {{
+    background: var(--forest);
+    color: #FFFFFF;
+    border-color: var(--forest-dark);
+}}
+.tip-bubble {{
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: min(290px, 78vw);
+    padding: 0.55rem 0.75rem;
+    background: #1C201E;
+    color: #FAFAF8;
+    font-family: var(--font-thai);
+    font-size: 0.80rem;
+    font-weight: 400;
+    line-height: 1.5;
+    text-align: left;
+    white-space: normal;
+    border-radius: 5px;
+    box-shadow: 0 6px 18px rgba(15, 20, 17, 0.24);
+    z-index: 999;
+    transition: opacity 120ms ease, visibility 120ms ease;
+}}
+.tip-bubble::after {{
+    content: "";
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    border: 5px solid transparent;
+    border-top-color: #1C201E;
+}}
+.tip-left .tip-bubble {{
+    left: 0;
+    transform: none;
+}}
+.tip-left .tip-bubble::after {{
+    left: 6px;
+    transform: none;
+}}
+.tip-right .tip-bubble {{
+    left: auto;
+    right: 0;
+    transform: none;
+}}
+.tip-right .tip-bubble::after {{
+    left: auto;
+    right: 6px;
+    transform: none;
+}}
+.tip:hover .tip-bubble,
+.tip:focus .tip-bubble,
+.tip:focus-within .tip-bubble {{
+    visibility: visible;
+    opacity: 1;
 }}
 
 /* Tabs */
@@ -210,6 +278,9 @@ h1, h2, h3, h4, p, li, label, input, button, td, th,
 [data-baseweb="tab-highlight"] {{
     background-color: var(--forest) !important;
     height: 2px !important;
+}}
+[data-baseweb="tab-panel"] {{
+    overflow: visible !important;
 }}
 
 /* Form controls */
@@ -565,95 +636,6 @@ input:focus-visible,
     text-decoration: underline;
 }}
 
-/* Farmer / Easy Mode */
-.farmer-intro {{
-    background: var(--subtle-bg);
-    border: 1px solid var(--border-line);
-    border-radius: 5px;
-    padding: 0.85rem 1.1rem;
-    margin: 0.4rem 0 1.1rem 0;
-    font-size: 0.93rem;
-    color: var(--ink-secondary);
-    line-height: 1.6;
-}}
-.farmer-card {{
-    background: var(--card-bg);
-    border: 1px solid var(--border-line);
-    border-left: 4px solid var(--forest);
-    border-radius: 5px;
-    padding: 1.25rem 1.4rem;
-    margin-bottom: 1rem;
-}}
-.farmer-card-top {{
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    margin-bottom: 0.55rem;
-}}
-.farmer-rank {{
-    font-size: 0.92rem;
-    font-weight: 600;
-    color: var(--forest);
-}}
-.farmer-badge {{
-    display: inline-block;
-    font-size: 0.84rem;
-    font-weight: 600;
-    padding: 0.16rem 0.62rem;
-    border-radius: 3px;
-    border: 1px solid;
-}}
-.farmer-headline {{
-    font-size: 1.22rem;
-    font-weight: 600;
-    color: var(--ink-primary);
-    margin: 0 0 0.3rem 0;
-    line-height: 1.4;
-}}
-.farmer-summary {{
-    font-size: 0.88rem;
-    color: var(--ink-muted);
-    margin: 0 0 0.85rem 0;
-}}
-.farmer-steps {{
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}}
-.farmer-steps li {{
-    font-size: 0.95rem;
-    color: var(--ink-primary);
-    line-height: 1.65;
-    padding: 0.28rem 0;
-    border-top: 1px dashed var(--border-line);
-}}
-.farmer-steps li:first-child {{
-    border-top: none;
-}}
-.farmer-detail-bar {{
-    margin-top: 0.9rem;
-    padding: 0.72rem 0.95rem;
-    background: var(--subtle-bg);
-    border: 1px solid var(--border-line);
-    border-radius: 4px;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.65rem 1.4rem;
-    font-size: 0.88rem;
-    color: var(--ink-secondary);
-}}
-.farmer-conf-pill {{
-    display: inline-block;
-    font-size: 0.82rem;
-    font-weight: 600;
-    padding: 0.14rem 0.55rem;
-    border-radius: 3px;
-    border: 1px solid;
-}}
-
 @media (max-width: 768px) {{
     [data-testid="stMainBlockContainer"],
     .main .block-container {{
@@ -688,6 +670,7 @@ def _apply_preset_values(preset_name: str) -> None:
     st.session_state["pred_act_time"] = float(cfg["act_time"])
     st.session_state["pred_n_doped"] = bool(cfg["n_doped"])
     st.session_state["pred_meas_temp"] = int(cfg["meas_temp"])
+    st.session_state["pred_measure_pressure"] = float(cfg.get("measure_pressure", 1.0))
 
 
 def _init_predict_state() -> None:
@@ -695,6 +678,16 @@ def _init_predict_state() -> None:
         return
     first_preset = next(iter(mock_engine.PRESETS))
     st.session_state["selected_preset"] = first_preset
+    st.session_state["pred_model_level"] = 1
+    st.session_state["pred_s_bet"] = 1200.0
+    st.session_state["pred_v_total"] = 0.65
+    st.session_state["pred_v_micro"] = 0.45
+    st.session_state["pred_use_proximate"] = False
+    st.session_state["pred_raw_C"] = 47.0
+    st.session_state["pred_raw_N"] = 1.0
+    st.session_state["pred_raw_O"] = 44.0
+    st.session_state["pred_char_N"] = 1.5
+    st.session_state["pred_char_O"] = 18.0
     _apply_preset_values(first_preset)
     st.session_state["pred_initialized"] = True
 
@@ -722,6 +715,128 @@ def _on_manual_input_change() -> None:
     )
     if not matches:
         st.session_state["selected_preset"] = CUSTOM_PRESET_LABEL
+
+
+def _tooltip_html(
+    text: str,
+    align: str = "center",
+    aria_label: str = "คำอธิบายเพิ่มเติม",
+) -> str:
+    """Return a pure-CSS hover/focus '?' tooltip badge and bubble."""
+    cls = "tip"
+    if align in ("left", "right"):
+        cls += f" tip-{align}"
+    return (
+        f"<span class='{cls}' tabindex='0' role='button' aria-label='{html.escape(aria_label)}'>"
+        "<span class='tip-badge' aria-hidden='true'>?</span>"
+        f"<span class='tip-bubble'>{html.escape(text)}</span>"
+        "</span>"
+    )
+
+
+def _build_prediction_csv(inputs: dict, result: dict) -> bytes:
+    """Build UTF-8 BOM CSV bytes for a single Prediction Mode evaluation."""
+    uptake = float(result["uptake_mmol_g"])
+    mg_g = round(uptake * CO2_MOLAR_MASS, 1)
+    top_shap = "; ".join(
+        f"{c['feature']} ({c['value_str']}): {float(c['impact']):+.2f} mmol/g"
+        for c in result["shap_contributions"][:5]
+    )
+    ood_text = " | ".join(result["ood_reasons"]) if result["ood_reasons"] else "อยู่ในขอบเขตข้อมูลฝึก"
+
+    fieldnames = [
+        "model_level",
+        "model_name",
+        "biomass",
+        "activator",
+        "ratio",
+        "carb_temp_C",
+        "act_temp_C",
+        "act_time_h",
+        "n_doped",
+        "meas_temp_C",
+        "measure_pressure_bar",
+        "S_BET_m2_g",
+        "V_total_cm3_g",
+        "V_micro_cm3_g",
+        "CO2_uptake_mmol_g",
+        "CO2_uptake_mg_g",
+        "CI80_low",
+        "CI80_high",
+        "confidence_level",
+        "mahalanobis_dist",
+        "ood_reasons",
+        "top_shap_factors",
+    ]
+    buf = io.StringIO()
+    writer = csv.DictWriter(buf, fieldnames=fieldnames)
+    writer.writeheader()
+    writer.writerow(
+        {
+            "model_level": result.get("model_level", 1),
+            "model_name": result.get("model_name", "RF"),
+            "biomass": inputs["biomass"],
+            "activator": inputs["activator"],
+            "ratio": f"{float(inputs['ratio']):.1f}",
+            "carb_temp_C": int(inputs["carb_temp"]),
+            "act_temp_C": int(inputs["act_temp"]),
+            "act_time_h": f"{float(inputs['act_time']):.1f}",
+            "n_doped": "เติมไนโตรเจน" if inputs["n_doped"] else "ไม่เติม",
+            "meas_temp_C": int(inputs["meas_temp"]),
+            "measure_pressure_bar": f"{float(inputs.get('measure_pressure', 1.0)):.2f}",
+            "S_BET_m2_g": f"{float(inputs['S_BET']):.1f}" if "S_BET" in inputs else "",
+            "V_total_cm3_g": f"{float(inputs['V_total']):.3f}" if "V_total" in inputs else "",
+            "V_micro_cm3_g": f"{float(inputs['V_micro']):.3f}" if "V_micro" in inputs else "",
+            "CO2_uptake_mmol_g": f"{uptake:.2f}",
+            "CO2_uptake_mg_g": f"{mg_g:.1f}",
+            "CI80_low": f"{float(result['ci80_low']):.2f}",
+            "CI80_high": f"{float(result['ci80_high']):.2f}",
+            "confidence_level": result["confidence_level"],
+            "mahalanobis_dist": f"{float(result['mahalanobis_dist']):.2f}",
+            "ood_reasons": ood_text,
+            "top_shap_factors": top_shap,
+        }
+    )
+    return buf.getvalue().encode("utf-8-sig")
+
+
+def _build_recommend_csv(biomass: str, meas_temp: int, recs: list[dict]) -> bytes:
+    """Build UTF-8 BOM CSV bytes for the Top-5 recommended conditions."""
+    fieldnames = [
+        "rank",
+        "biomass",
+        "activator",
+        "ratio",
+        "act_temp_C",
+        "act_time_h",
+        "n_doped",
+        "meas_temp_C",
+        "predicted_mmol_g",
+        "ci80_low",
+        "ci80_high",
+        "reason",
+    ]
+    buf = io.StringIO()
+    writer = csv.DictWriter(buf, fieldnames=fieldnames)
+    writer.writeheader()
+    for r in recs:
+        writer.writerow(
+            {
+                "rank": int(r["rank"]),
+                "biomass": biomass,
+                "activator": r["activator"],
+                "ratio": f"{float(r['ratio']):.1f}",
+                "act_temp_C": int(r["act_temp"]),
+                "act_time_h": f"{float(r['act_time']):.1f}",
+                "n_doped": "เติมไนโตรเจน" if r["n_doped"] else "ไม่เติม",
+                "meas_temp_C": int(meas_temp),
+                "predicted_mmol_g": f"{float(r['uptake_mmol_g']):.2f}",
+                "ci80_low": f"{float(r['ci80_low']):.2f}",
+                "ci80_high": f"{float(r['ci80_high']):.2f}",
+                "reason": r["reason"],
+            }
+        )
+    return buf.getvalue().encode("utf-8-sig")
 
 
 def _build_printable_report_html(inputs: dict, result: dict) -> str:
@@ -752,12 +867,22 @@ def _build_printable_report_html(inputs: dict, result: dict) -> str:
     )
 
     n_doped_label = "เติมไนโตรเจน (เช่น ยูเรีย)" if inputs["n_doped"] else "ไม่เติมไนโตรเจน"
+    pressure_val = float(inputs.get("measure_pressure", 1.0))
+    model_level = int(result.get("model_level", 1))
+    model_name = str(result.get("model_name", "RF"))
+    level2_rows = ""
+    if model_level == 2 and "S_BET" in inputs:
+        level2_rows = (
+            f"<tr><td>พื้นที่ผิวจำเพาะ (S_BET)</td><td>{float(inputs['S_BET']):.1f} m²/g</td></tr>"
+            f"<tr><td>ปริมาตรรูพรุนรวม (V_total)</td><td>{float(inputs['V_total']):.3f} cm³/g</td></tr>"
+            f"<tr><td>ปริมาตรไมโครพอร์ (V_micro)</td><td>{float(inputs['V_micro']):.3f} cm³/g</td></tr>"
+        )
 
     return f"""<!DOCTYPE html>
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<title>รายงานผลการคัดกรองการดูดซับ CO2 - 29YCSC01720T</title>
+<title>รายงานผลการคัดกรองการดูดซับ CO2 ของถ่านกัมมันต์</title>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap');
 body {{
@@ -799,13 +924,12 @@ td.num, th.num {{ font-family: 'IBM Plex Mono', monospace; text-align: right; }}
 </div>
 <h1>ใบสรุปผลการคัดกรองความสามารถในการดูดซับ CO2 ของถ่านกัมมันต์</h1>
 <div class="meta">
-    โครงงานสาขาวิทยาการคอมพิวเตอร์ รหัส 29YCSC01720T (YSC 2027) | โรงเรียนวิทยาศาสตร์จุฬาภรณราชวิทยาลัย ลพบุรี<br>
-    วันเวลาที่บันทึกผล: {html.escape(timestamp_str)} น.
+    วันเวลาที่บันทึกผล: {html.escape(timestamp_str)} น. | โมเดล: Level {model_level} ({html.escape(model_name)})
 </div>
 
 <div class="summary-grid">
     <div class="box">
-        <div>ค่าทำนายการดูดซับ CO2 (ที่ 1 bar, {inputs['meas_temp']} °C)</div>
+        <div>ค่าทำนายการดูดซับ CO2 (ที่ {pressure_val:.2f} bar, {inputs['meas_temp']} °C)</div>
         <div class="big-val">{uptake:.2f} mmol/g</div>
         <div>เทียบเท่า {mg_g:.1f} mg CO2 / g ถ่านกัมมันต์</div>
     </div>
@@ -831,7 +955,8 @@ td.num, th.num {{ font-family: 'IBM Plex Mono', monospace; text-align: right; }}
     <tr><td>อุณหภูมิคาร์บอไนซ์ขั้นต้น</td><td>{inputs['carb_temp']} °C</td></tr>
     <tr><td>อุณหภูมิกระตุ้น</td><td>{inputs['act_temp']} °C</td></tr>
     <tr><td>เวลากระตุ้น</td><td>{inputs['act_time']:.1f} ชั่วโมง</td></tr>
-    <tr><td>อุณหภูมิขณะวัดการดูดซับ CO2 (ที่ 1 bar)</td><td>{inputs['meas_temp']} °C</td></tr>
+    <tr><td>อุณหภูมิขณะวัดการดูดซับ CO2</td><td>{inputs['meas_temp']} °C ที่ {pressure_val:.2f} bar</td></tr>
+    {level2_rows}
 </table>
 
 <h2>2. เหตุผลประกอบการทำนายรายตัวแปร (SHAP Contributions)</h2>
@@ -862,12 +987,20 @@ def _render_predict_tab() -> None:
                 help="เลือกชุดสภาวะอ้างอิงจากงานวิจัยเพื่อเติมค่าเริ่มต้นอัตโนมัติ จากนั้นสามารถปรับแถบเลื่อนแต่ละตัวแปรเพิ่มเติมได้",
             )
         with p_col2:
-            st.markdown(
-                "<div class='preset-note'>เลือกชุดสภาวะตัวอย่างเพื่อเริ่มต้นอย่างรวดเร็ว "
-                "หรือปรับเปลี่ยนตัวแปรด้านล่างตามแผนการทดลองจริงของห้องปฏิบัติการ</div>",
-                unsafe_allow_html=True,
+            st.radio(
+                "ระดับโมเดล ML ที่ใช้ทำนาย",
+                options=[1, 2],
+                format_func=lambda lvl: (
+                    "Level 1: ก่อนสังเคราะห์ (RF)"
+                    if lvl == 1
+                    else "Level 2: หลังวิเคราะห์รูพรุน (LightGBM)"
+                ),
+                horizontal=True,
+                key="pred_model_level",
+                help="Level 1 ใช้เฉพาะสภาวะการสังเคราะห์ (Random Forest); Level 2 เพิ่มข้อมูลพื้นผิวและรูพรุน S_BET, V_total, V_micro (LightGBM) เพื่อลดช่วงความไม่แน่นอน",
             )
 
+    selected_level = int(st.session_state.get("pred_model_level", 1))
     col_in, col_out = st.columns([5, 6], gap="large")
 
     with col_in:
@@ -878,7 +1011,7 @@ def _render_predict_tab() -> None:
                 options=mock_engine.BIOMASS_GROUPS,
                 key="pred_biomass",
                 on_change=_on_manual_input_change,
-                help="สัดส่วนลิกนิน เซลลูโลส และปริมาณเถ้าซิลิกาตามธรรมชาติของชีวมวลแต่ละกลุ่มส่งผลโดยตรงต่อปริมาตรรูพรุนไมโครพอร์",
+                help="ประเภทพืชหรือเศษวัสดุการเกษตรที่ใช้ทำถ่าน แต่ละชนิดมีโครงสร้างเนื้อไม้และแร่ธาตุต่างกัน ทำให้ดูดซับ CO2 ได้ไม่เท่ากัน",
             )
 
         with st.container(border=True):
@@ -891,13 +1024,13 @@ def _render_predict_tab() -> None:
                 options=mock_engine.ACTIVATORS,
                 key="pred_activator",
                 on_change=_on_manual_input_change,
-                help="สารกระตุ้นกลุ่มด่าง (KOH, K2CO3) เด่นด้านรูพรุนขนาดเล็กกว่า 0.7 nm ส่วน ZnCl2 และ H3PO4 ใช้ความร้อนต่ำกว่า",
+                help="สารเคมีหรือแก๊สที่ใช้ช่วยกัดเปิดรูพรุนเล็กๆ ในเนื้อถ่าน (KOH และ K2CO3 ให้รูพรุนละเอียดสูง ส่วน ZnCl2 และ H3PO4 ใช้ความร้อนต่ำกว่า)",
             )
             st.checkbox(
                 "เติมสารไนโตรเจน เช่น ยูเรีย",
                 key="pred_n_doped",
                 on_change=_on_manual_input_change,
-                help="การเติมหมู่ฟังก์ชันไนโตรเจนที่มีสมบัติเป็นเบสบนผิวคาร์บอนช่วยเพิ่มแรงดึงดูดกับโมเลกุล CO2",
+                help="การผสมสารที่มีไนโตรเจน (เช่น ปุ๋ยยูเรีย) ช่วยเพิ่มจุดยึดเกาะบนผิวถ่าน ทำให้จับโมเลกุล CO2 ได้ดีขึ้น",
             )
 
         with st.container(border=True):
@@ -913,7 +1046,7 @@ def _render_predict_tab() -> None:
                 format="%.1f",
                 key="pred_ratio",
                 on_change=_on_manual_input_change,
-                help="อัตราส่วนมวลสารกระตุ้นต่อมวลสารตั้งต้น ช่วงที่พบบ่อยคือ 1.0–3.0 หากสูงเกินไปผนังรูพรุนอาจถูกกัดกร่อนจนยุบตัว",
+                help="สัดส่วนน้ำหนักสารกระตุ้นต่อน้ำหนักถ่าน (ทั่วไปใช้ 1.0–3.0 เท่า หากใส่สูงเกินไปผนังรูพรุนอาจถูกกัดจนยุบตัว)",
             )
             st.slider(
                 "อุณหภูมิคาร์บอไนซ์ (°C)",
@@ -923,7 +1056,7 @@ def _render_predict_tab() -> None:
                 format="%d °C",
                 key="pred_carb_temp",
                 on_change=_on_manual_input_change,
-                help="อุณหภูมิเผาเตรียมถ่านชาร์ในบรรยากาศเฉื่อยเพื่อไล่สารระเหยก่อนขั้นตอนกระตุ้น (ควรต่ำกว่าอุณหภูมิกระตุ้น)",
+                help="อุณหภูมิเผาไล่ความชื้นและควันเพื่อทำถ่านตั้งต้นก่อนนำไปกระตุ้น (ควรต่ำกว่าอุณหภูมิกระตุ้น)",
             )
             st.slider(
                 "อุณหภูมิกระตุ้น (°C)",
@@ -933,7 +1066,7 @@ def _render_predict_tab() -> None:
                 format="%d °C",
                 key="pred_act_temp",
                 on_change=_on_manual_input_change,
-                help="อุณหภูมิหลักในการเปิดรูพรุนไมโครพอร์ ควรเลือกให้เหมาะกับชนิดสารกระตุ้นและขีดจำกัดของเตาเผา",
+                help="อุณหภูมิหลักที่ใช้เผาเปิดรูพรุนในเนื้อถ่าน ควรเลือกให้เหมาะกับสารกระตุ้นและความสามารถของเตาเผา",
             )
             st.slider(
                 "เวลากระตุ้น (ชม.)",
@@ -943,17 +1076,82 @@ def _render_predict_tab() -> None:
                 format="%.1f ชม.",
                 key="pred_act_time",
                 on_change=_on_manual_input_change,
-                help="ระยะเวลาคงอุณหภูมิสูงสุดในเตาเผาระหว่างการกระตุ้น (โดยทั่วไป 1.0–2.0 ชั่วโมง)",
+                help="ระยะเวลาที่คงอุณหภูมิสูงสุดไว้ในเตาเผาเพื่อเปิดรูพรุน (ทั่วไปใช้ 1.0–2.0 ชั่วโมง)",
             )
             st.radio(
-                "อุณหภูมิที่วัดการดูดซับ CO2 (ที่ความดัน 1 bar)",
+                "อุณหภูมิที่วัดการดูดซับ CO2",
                 options=[25, 0],
                 format_func=lambda t: f"{t} °C ({'อุณหภูมิห้องมาตรฐาน' if t == 25 else 'อ่างน้ำแข็ง 273 K'})",
                 horizontal=True,
                 key="pred_meas_temp",
                 on_change=_on_manual_input_change,
-                help="การดูดซับทางกายภาพของ CO2 คายความร้อน ค่าการดูดซับที่ 0 °C จึงสูงกว่าที่ 25 °C ประมาณ 1.4–1.5 เท่า",
+                help="อุณหภูมิขณะทดสอบการดูดซับแก๊ส (ที่ 0 °C ถ่านจะดูดซับ CO2 ได้มากกว่าที่อุณหภูมิห้อง 25 °C ประมาณ 1.4–1.5 เท่า)",
             )
+            st.slider(
+                "ความดันที่วัดการดูดซับ CO2 (bar)",
+                min_value=0.10,
+                max_value=1.00,
+                step=0.05,
+                format="%.2f bar",
+                key="pred_measure_pressure",
+                help="ความดันแก๊ส CO2 ขณะวัดค่า (มาตรฐานบรรยากาศ ~1.00 bar หรือสภาวะก๊าซไอเสีย ~0.15 bar)",
+            )
+
+        if selected_level == 2:
+            with st.container(border=True):
+                st.markdown(
+                    "<div class='step-header'>4. คุณสมบัติพื้นผิวและรูพรุน (Level 2 — LightGBM)</div>",
+                    unsafe_allow_html=True,
+                )
+                l2_c1, l2_c2, l2_c3 = st.columns(3, gap="small")
+                with l2_c1:
+                    st.number_input(
+                        "S_BET (m²/g)",
+                        min_value=50.0,
+                        max_value=3500.0,
+                        step=50.0,
+                        format="%.1f",
+                        key="pred_s_bet",
+                        help="พื้นที่ผิวจำเพาะ BET ของถ่านกัมมันต์ (ช่วงข้อมูลฝึก 89 – 3,314.5 m²/g)",
+                    )
+                with l2_c2:
+                    st.number_input(
+                        "V_total (cm³/g)",
+                        min_value=0.05,
+                        max_value=3.00,
+                        step=0.05,
+                        format="%.3f",
+                        key="pred_v_total",
+                        help="ปริมาตรรูพรุนรวม (ช่วงข้อมูลฝึก 0.067 – 2.58 cm³/g)",
+                    )
+                with l2_c3:
+                    st.number_input(
+                        "V_micro (cm³/g)",
+                        min_value=0.01,
+                        max_value=1.50,
+                        step=0.05,
+                        format="%.3f",
+                        key="pred_v_micro",
+                        help="ปริมาตรไมโครพอร์ (ช่วงข้อมูลฝึก 0.053 – 1.01 cm³/g)",
+                    )
+                st.checkbox(
+                    "ระบุองค์ประกอบธาตุเพิ่มเติม (raw C/N/O และ char N/O)",
+                    key="pred_use_proximate",
+                    help="หากไม่ระบุ ระบบจะเติมค่ามัธยฐานตามกลุ่มชีวมวลจากชุดข้อมูลฝึกโดยอัตโนมัติ",
+                )
+                if st.session_state.get("pred_use_proximate"):
+                    el_c1, el_c2, el_c3 = st.columns(3, gap="small")
+                    with el_c1:
+                        st.number_input("raw_C (%)", min_value=20.0, max_value=70.0, step=1.0, format="%.1f", key="pred_raw_C")
+                    with el_c2:
+                        st.number_input("raw_N (%)", min_value=0.1, max_value=5.0, step=0.1, format="%.2f", key="pred_raw_N")
+                    with el_c3:
+                        st.number_input("raw_O (%)", min_value=20.0, max_value=75.0, step=1.0, format="%.1f", key="pred_raw_O")
+                    el_c4, el_c5 = st.columns(2, gap="small")
+                    with el_c4:
+                        st.number_input("char_N (%)", min_value=0.0, max_value=10.0, step=0.1, format="%.2f", key="pred_char_N")
+                    with el_c5:
+                        st.number_input("char_O (%)", min_value=5.0, max_value=55.0, step=1.0, format="%.1f", key="pred_char_O")
 
     inputs = {
         "biomass": st.session_state["pred_biomass"],
@@ -964,8 +1162,20 @@ def _render_predict_tab() -> None:
         "act_time": float(st.session_state["pred_act_time"]),
         "n_doped": bool(st.session_state["pred_n_doped"]),
         "meas_temp": int(st.session_state["pred_meas_temp"]),
+        "measure_pressure": float(st.session_state["pred_measure_pressure"]),
     }
-    res = mock_engine.predict_uptake(inputs)
+    if selected_level == 2:
+        inputs["S_BET"] = float(st.session_state["pred_s_bet"])
+        inputs["V_total"] = float(st.session_state["pred_v_total"])
+        inputs["V_micro"] = float(st.session_state["pred_v_micro"])
+        if st.session_state.get("pred_use_proximate"):
+            inputs["raw_C"] = float(st.session_state["pred_raw_C"])
+            inputs["raw_N"] = float(st.session_state["pred_raw_N"])
+            inputs["raw_O"] = float(st.session_state["pred_raw_O"])
+            inputs["char_N"] = float(st.session_state["pred_char_N"])
+            inputs["char_O"] = float(st.session_state["pred_char_O"])
+
+    res = mock_engine.predict_uptake(inputs, level=selected_level)
 
     with col_out:
         uptake = res["uptake_mmol_g"]
@@ -978,17 +1188,51 @@ def _render_predict_tab() -> None:
         width_pct = right_pct - left_pct
         point_pct = max(0.0, min(99.5, (uptake / scale_max) * 100.0))
 
+        tip_mmol = _tooltip_html(
+            "มิลลิโมลต่อกรัม (mmol/g) คือหน่วยวัดปริมาณแก๊ส CO2 ที่ถ่านกัมมันต์ 1 กรัมดูดซับได้ "
+            "เช่น 4.0 mmol/g เท่ากับจับ CO2 ได้ประมาณ 176 มิลลิกรัม (หรือ 176 กิโลกรัมต่อถ่าน 1 ตัน)",
+            align="left",
+            aria_label="คำอธิบายหน่วย mmol/g",
+        )
+        tip_ci = _tooltip_html(
+            "ช่วงความเชื่อมั่น 80% (Conformal Prediction) คือช่วงค่าที่ระบบมั่นใจอย่างน้อย 80% "
+            "ว่าผลการทดลองจริงจะตกอยู่ในช่วงนี้ ยิ่งช่วงแคบแสดงว่าข้อมูลอ้างอิงในย่านนี้มีความแน่นอนสูง",
+            align="left",
+            aria_label="คำอธิบายช่วงความเชื่อมั่น 80%",
+        )
+        tip_ood = _tooltip_html(
+            "การตรวจสอบนอกขอบเขต (OOD) ช่วยเตือนเมื่อสภาวะที่กรอกแปลกไปจากสูตรที่เคยมีในงานวิจัยอ้างอิง "
+            "ทำให้รู้ล่วงหน้าว่าค่าทำนายมีความเสี่ยงคลาดเคลื่อนหรือไม่",
+            align="left",
+            aria_label="คำอธิบายการตรวจสอบนอกขอบเขต OOD",
+        )
+        tip_mahal = _tooltip_html(
+            "ระยะห่าง Mahalanobis ใช้วัดว่าสภาวะที่กรอกอยู่ห่างจากกลุ่มข้อมูลงานวิจัยเดิมมากแค่ไหน "
+            "ค่ายิ่งน้อย (< 2.4) ยิ่งใกล้เคียงข้อมูลจริง หากเกิน 3.8 ถือว่าอยู่นอกขอบเขตข้อมูลฝึก",
+            align="right",
+            aria_label="คำอธิบายระยะห่าง Mahalanobis",
+        )
+        tip_shap = _tooltip_html(
+            "กราฟ SHAP แสดงให้เห็นว่าแต่ละปัจจัยช่วย 'เพิ่ม' (แถบสีเขียวขวา) หรือ 'ลด' (แถบสีแดงซ้าย) "
+            "ความสามารถในการดูดซับ CO2 มากน้อยแค่ไหน เมื่อเทียบกับค่าเฉลี่ยของงานวิจัยทั้งหมด",
+            align="left",
+            aria_label="คำอธิบายกราฟ SHAP",
+        )
+
         result_card_html = (
             "<div class='result-sheet'>"
-            f"<div class='result-heading'>ค่าทำนายความสามารถในการดูดซับ CO2 (ที่ความดัน 1 bar, {inputs['meas_temp']} °C)</div>"
+            f"<div class='result-heading'>ค่าทำนายความสามารถในการดูดซับ CO2 "
+            f"(ที่ความดัน {inputs['measure_pressure']:.2f} bar, {inputs['meas_temp']} °C)</div>"
             "<div class='uptake-row'>"
             f"<span class='uptake-num'>{uptake:.2f}</span>"
-            "<span class='uptake-unit'>mmol/g</span>"
+            f"<span class='uptake-unit'>mmol/g {tip_mmol}</span>"
             "</div>"
-            f"<div class='uptake-caption'>เทียบเท่าน้ำหนักแก๊สคาร์บอนไดออกไซด์ <span class='mono-val'>{mg_g:.1f} mg/g</span> ถ่านกัมมันต์</div>"
+            f"<div class='uptake-caption'>เทียบเท่าน้ำหนักแก๊สคาร์บอนไดออกไซด์ <span class='mono-val'>{mg_g:.1f} mg/g</span> ถ่านกัมมันต์ "
+            f"• โมเดล <strong>Level {res.get('model_level', 1)} ({html.escape(str(res.get('model_name', 'RF')))})</strong> "
+            f"• q̂₈₀ = ±{float(res.get('q_hat_80', 1.26)):.2f} mmol/g</div>"
             "<div class='ci-box'>"
             "<div class='ci-top'>"
-            "<span class='ci-label'>ช่วงความไม่แน่นอน 80% (80% Conformal Interval)</span>"
+            f"<span class='ci-label'>ช่วงความเชื่อมั่น 80% (Conformal Prediction) {tip_ci}</span>"
             f"<span class='ci-range'>{ci_low:.2f} – {ci_high:.2f} mmol/g</span>"
             "</div>"
             "<div class='ci-track'>"
@@ -1016,8 +1260,8 @@ def _render_predict_tab() -> None:
         conf_html = (
             f"<div class='conf-banner' style='background:{pal['bg']}; border:1px solid {pal['border']}; border-left:4px solid {pal['color']};'>"
             "<div class='conf-header'>"
-            f"<span class='conf-status' style='color:{pal['color']};'>สถานะความเชื่อมั่น: {html.escape(res['status_label'])}</span>"
-            f"<span class='conf-dist'>ระยะห่าง Mahalanobis: {res['mahalanobis_dist']:.2f}</span>"
+            f"<span class='conf-status' style='color:{pal['color']};'>สถานะความเชื่อมั่น: {html.escape(res['status_label'])} {tip_ood}</span>"
+            f"<span class='conf-dist'>ระยะห่าง Mahalanobis: {res['mahalanobis_dist']:.2f} {tip_mahal}</span>"
             "</div>"
             f"{reasons_html}"
             "</div>"
@@ -1055,7 +1299,7 @@ def _render_predict_tab() -> None:
 
         shap_html = (
             "<div class='shap-panel'>"
-            "<div class='shap-title'>เหตุผลประกอบการทำนาย (SHAP รายกรณี)</div>"
+            f"<div class='shap-title'>เหตุผลประกอบการทำนาย (กราฟ SHAP รายกรณี) {tip_shap}</div>"
             f"<div class='shap-sub'>เทียบจากค่าฐานเฉลี่ยชุดข้อมูลฝึก <span class='mono-val'>{res['base_value']:.2f} mmol/g</span> "
             "(แถบสีเขียวทางขวา = เพิ่มการดูดซับ, แถบสีแดงอิฐทางซ้าย = ลดการดูดซับ)</div>"
             f"{''.join(bar_rows)}"
@@ -1065,13 +1309,26 @@ def _render_predict_tab() -> None:
         st.markdown(shap_html, unsafe_allow_html=True)
 
         report_html = _build_printable_report_html(inputs, res)
-        st.download_button(
-            label="ดาวน์โหลดสรุปผลการคัดกรอง (.html สำหรับสั่งพิมพ์ PDF)",
-            data=report_html.encode("utf-8"),
-            file_name=f"YSC2027_29YCSC01720T_screening_{inputs['meas_temp']}C.html",
-            mime="text/html",
-            use_container_width=True,
-        )
+        predict_csv_bytes = _build_prediction_csv(inputs, res)
+        dl_col1, dl_col2 = st.columns(2, gap="small")
+        with dl_col1:
+            st.download_button(
+                label="ดาวน์โหลดสรุปผลการคัดกรอง (.html สำหรับสั่งพิมพ์ PDF)",
+                data=report_html.encode("utf-8"),
+                file_name=f"co2_screening_{inputs['meas_temp']}C.html",
+                mime="text/html",
+                use_container_width=True,
+                help="ดาวน์โหลดรายงานสรุปผลแบบหน้าเดียว เพื่อเปิดพิมพ์หรือบันทึกเป็นไฟล์ PDF",
+            )
+        with dl_col2:
+            st.download_button(
+                label="ดาวน์โหลดตารางผลลัพธ์การทำนาย (.csv)",
+                data=predict_csv_bytes,
+                file_name=f"co2_prediction_{inputs['meas_temp']}C.csv",
+                mime="text/csv",
+                use_container_width=True,
+                help="ดาวน์โหลดตารางค่าทำนาย ช่วงความเชื่อมั่น และปัจจัย SHAP เป็นไฟล์ CSV (รองรับภาษาไทยใน Excel)",
+            )
 
 
 def _render_recommend_tab() -> None:
@@ -1136,8 +1393,15 @@ def _render_recommend_tab() -> None:
         )
         return
 
+    tip_rec_mmol = _tooltip_html(
+        "ค่าทำนายเป็นหน่วย mmol/g (ปริมาณ CO2 ที่ถ่าน 1 กรัมจับได้) พร้อมช่วงความเชื่อมั่น 80% จาก Conformal Prediction",
+        align="left",
+        aria_label="คำอธิบายหน่วยและช่วงความเชื่อมั่น",
+    )
     st.markdown(
-        f"#### 5 สภาวะการผลิตที่เหมาะสมที่สุดสำหรับ {html.escape(rec_biomass)} (ไม่เกิน {rec_max_temp} °C, วัดที่ {rec_meas_temp} °C)"
+        f"<h4 style='margin:0.4rem 0 0.5rem 0;'>5 สภาวะการผลิตที่เหมาะสมที่สุดสำหรับ {html.escape(rec_biomass)} "
+        f"(ไม่เกิน {rec_max_temp} °C, วัดที่ {rec_meas_temp} °C) {tip_rec_mmol}</h4>",
+        unsafe_allow_html=True,
     )
 
     rows_html: list[str] = []
@@ -1174,6 +1438,15 @@ def _render_recommend_tab() -> None:
     )
     st.markdown(table_html, unsafe_allow_html=True)
 
+    recommend_csv_bytes = _build_recommend_csv(rec_biomass, int(rec_meas_temp), recs)
+    st.download_button(
+        label="ดาวน์โหลดรายการ 5 สภาวะแนะนำ (.csv)",
+        data=recommend_csv_bytes,
+        file_name=f"co2_top5_recommended_{int(rec_meas_temp)}C.csv",
+        mime="text/csv",
+        help="ดาวน์โหลดตารางสภาวะการผลิตแนะนำ 5 อันดับแรกเป็นไฟล์ CSV (รองรับภาษาไทยใน Excel)",
+    )
+
     st.markdown("##### รายละเอียดและเหตุผลประกอบการคัดเลือกแต่ละสภาวะ")
     for r in recs:
         n_txt = "เติมสารไนโตรเจนร่วมด้วย" if r["n_doped"] else "ไม่เติมสารไนโตรเจน"
@@ -1192,225 +1465,140 @@ def _render_recommend_tab() -> None:
             )
 
 
-def _render_benchmark_tab() -> None:
-    df_bench = mock_engine.get_benchmark_df()
-    note_text = df_bench.attrs.get(
-        "note",
-        "ตัวเลขจำลองสำหรับต้นแบบส่วนติดต่อผู้ใช้ อยู่ระหว่างรอผลล็อกโมเดลจริง",
-    )
+def _fmt_metric(val: object) -> str:
+    try:
+        fval = float(val)
+        if fval != fval:  # NaN
+            return "—"
+        return f"{fval:.4f}"
+    except (TypeError, ValueError):
+        return "—"
+
+
+def _render_metrics_tab() -> None:
+    model_info = mock_engine.get_model_info()
+    p3_eval = mock_engine.get_p3_evaluation()
+    l1_info = model_info.get("level1", {})
+    l2_info = model_info.get("level2", {})
 
     st.markdown(
-        "<div class='proto-note'><strong>หมายเหตุสถานะข้อมูลต้นแบบ:</strong> "
-        f"{html.escape(note_text)} — แสดงโครงสร้างการทดสอบเพื่อชี้ให้เห็นผลของการรั่วไหลข้อมูลจากบทความวิจัยเดียวกัน "
-        "(Data Leakage) เมื่อเปรียบเทียบระหว่างการสุ่มแบ่งข้อมูลทั่วไป (P0) กับการแบ่งกลุ่มตาม DOI ของงานวิจัย (P1)</div>",
-        unsafe_allow_html=True,
-    )
-
-    st.markdown("#### ตารางเปรียบเทียบสมรรถนะ 7 โมเดลตามเกณฑ์การแบ่งข้อมูล (ค่า R²)")
-
-    bench_rows: list[str] = []
-    for idx, row in df_bench.iterrows():
-        row_cls = " class='top-model'" if idx == 0 else ""
-        bench_rows.append(
-            f"<tr{row_cls}>"
-            f"<td><strong>{html.escape(str(row['Model']))}</strong></td>"
-            f"<td class='num'>{float(row['P0_Random']):.2f}</td>"
-            f"<td class='num'><strong>{float(row['P1_Group_DOI']):.2f}</strong></td>"
-            f"<td class='num'>{float(row['P2_Leave_Biomass']):.2f}</td>"
-            f"<td class='num'>{float(row['P3_Temporal']):.2f}</td>"
-            f"<td class='num gap-cell'>+{float(row['Leakage_Gap']):.2f}</td>"
-            "</tr>"
-        )
-
-    bench_html = (
-        "<div class='lab-table-wrap'><table class='lab-table'>"
-        "<thead><tr>"
-        "<th>โมเดลการเรียนรู้ของเครื่อง</th>"
-        "<th class='num'>P0: สุ่มข้อมูลทั่วไป (Random Split)</th>"
-        "<th class='num'>P1: แบ่งกลุ่มตามบทความ (Group by DOI)</th>"
-        "<th class='num'>P2: ทดสอบข้ามกลุ่มชีวมวล</th>"
-        "<th class='num'>P3: แบ่งตามลำดับปีที่ตีพิมพ์</th>"
-        "<th class='num'>Leakage Gap (P0 − P1)</th>"
-        "</tr></thead>"
-        f"<tbody>{''.join(bench_rows)}</tbody>"
-        "</table></div>"
-    )
-    st.markdown(bench_html, unsafe_allow_html=True)
-
-    st.caption(
-        "คำอธิบายเกณฑ์การประเมิน: ค่า Leakage Gap (P0 − P1) สะท้อนความคลาดเคลื่อนเกินจริงเมื่อตัวอย่างจากบทความวิจัยเดียวกันถูกสุ่มแยกไปอยู่ทั้งชุดฝึกและชุดทดสอบ "
-        "โครงงานนี้จึงยึดเกณฑ์ P1 (Group by DOI) เป็นเกณฑ์ตัดสินหลักในการคัดเลือกโมเดล"
-    )
-
-    st.markdown("#### ขอบเขตข้อมูลฝึกและช่วงสภาวะที่โมเดลรองรับ")
-    ranges = mock_engine.get_training_ranges()
-    range_rows = "".join(
-        "<tr>"
-        f"<td><strong>{html.escape(item['parameter'])}</strong></td>"
-        f"<td class='mono-val'>{html.escape(item['min_max'])}</td>"
-        f"<td>{html.escape(item['unit'])}</td>"
-        f"<td>{html.escape(item['note'])}</td>"
-        "</tr>"
-        for item in ranges
-    )
-    range_html = (
-        "<div class='lab-table-wrap'><table class='lab-table'>"
-        "<thead><tr>"
-        "<th>ตัวแปรสภาวะการผลิตและการวัดผล</th>"
-        "<th>ช่วงข้อมูลที่รองรับ</th>"
-        "<th>หน่วย</th>"
-        "<th>หมายเหตุทางเทคนิค</th>"
-        "</tr></thead>"
-        f"<tbody>{range_rows}</tbody>"
-        "</table></div>"
-    )
-    st.markdown(range_html, unsafe_allow_html=True)
-
-
-def _render_farmer_mode() -> None:
-    grade_styles = {
-        "ดีมาก": ("#1E6B43", "#EDF7F1", "#B8DEC7"),
-        "ดี": ("#23533A", "#F0F5F2", "#C9DBD0"),
-        "พอใช้": ("#9A6700", "#FEF7E6", "#ECD49B"),
-    }
-    conf_styles = {
-        "green": ("#1E6B43", "#EDF7F1", "#B8DEC7"),
-        "amber": ("#9A6700", "#FEF7E6", "#ECD49B"),
-    }
-
-    st.markdown(
-        "<div class='farmer-intro'>"
-        "เลือกวัสดุเหลือทิ้งทางการเกษตรและอุปกรณ์ที่คุณมี ระบบจะแนะนำวิธีทำถ่านกัมมันต์ที่เหมาะสมที่สุด "
-        "3 อันดับแรก พร้อมขั้นตอนการทำที่อ่านเข้าใจง่าย"
+        "<div class='proto-note'>"
+        "<strong>สถานะโมเดล ML จริง (Active Trained Models):</strong> "
+        f"Level 1 ใช้ <strong>{html.escape(str(l1_info.get('model_name', 'RF')))}</strong> (ก่อนสังเคราะห์, "
+        f"q̂₈₀ = ±{float(l1_info.get('q_hat_80', 1.2613)):.4f} mmol/g) และ "
+        f"Level 2 ใช้ <strong>{html.escape(str(l2_info.get('model_name', 'LightGBM')))}</strong> (หลังวิเคราะห์รูพรุน, "
+        f"q̂₈₀ = ±{float(l2_info.get('q_hat_80', 0.9718)):.4f} mmol/g) "
+        f"— ฝึกบนข้อมูลจริง {int(l1_info.get('training_doi_count', 31))} DOIs (427 แถว), "
+        f"ปรับเทียบ Conformal {int(l1_info.get('calibration_doi_count', 8))} DOIs ({int(l1_info.get('calibration_n', 49))} แถว), "
+        "และประเมินบนชุดทดสอบล็อก P3 Temporal Holdout (58 แถว)"
         "</div>",
         unsafe_allow_html=True,
     )
 
-    input_mode = st.radio(
-        "เลือกรูปแบบการกรอกข้อมูล",
-        options=["แบบรวดเร็ว (2 ขั้น)", "แบบกำหนดเอง (3 ช่อง)"],
+    if p3_eval:
+        c1, c2 = st.columns(2, gap="medium")
+        for col, row in zip([c1, c2], p3_eval):
+            with col:
+                lvl_label = "Level 1 (ก่อนสังเคราะห์)" if "1" in str(row.get("Level", "")) else "Level 2 (หลังวิเคราะห์รูพรุน)"
+                st.markdown(
+                    "<div class='result-sheet' style='margin-bottom:0.8rem;'>"
+                    f"<div class='result-heading'>{html.escape(lvl_label)} — {html.escape(str(row.get('Best_Model', '')))}</div>"
+                    "<div style='display:grid; grid-template-columns:repeat(3, 1fr); gap:0.5rem; margin-top:0.5rem; font-size:0.86rem;'>"
+                    f"<div><span style='color:#4A544E;'>P3 R²</span><br><strong class='mono-val'>{_fmt_metric(row.get('P3_R2'))}</strong></div>"
+                    f"<div><span style='color:#4A544E;'>P3 RMSE</span><br><strong class='mono-val'>{_fmt_metric(row.get('P3_RMSE'))}</strong></div>"
+                    f"<div><span style='color:#4A544E;'>P3 MAE</span><br><strong class='mono-val'>{_fmt_metric(row.get('P3_MAE'))}</strong></div>"
+                    f"<div><span style='color:#4A544E;'>Spearman ρ</span><br><strong class='mono-val'>{_fmt_metric(row.get('P3_Spearman_rho'))}</strong></div>"
+                    f"<div><span style='color:#4A544E;'>PICP (80%)</span><br><strong class='mono-val'>{_fmt_metric(row.get('P3_PICP_80'))}</strong></div>"
+                    f"<div><span style='color:#4A544E;'>MPIW (80%)</span><br><strong class='mono-val'>{_fmt_metric(row.get('P3_MPIW_80'))}</strong></div>"
+                    "</div></div>",
+                    unsafe_allow_html=True,
+                )
+
+    level_choice = st.radio(
+        "เลือกระดับโมเดลที่ต้องการดูรายละเอียด Benchmark และความสำคัญตัวแปร (SHAP)",
+        options=[1, 2],
+        format_func=lambda lvl: "Level 1 — Random Forest (RF)" if lvl == 1 else "Level 2 — LightGBM",
         horizontal=True,
-        key="farmer_input_mode",
+        key="metrics_level_choice",
     )
 
-    biomass_options = list(mock_engine.FARMER_BIOMASS_MAP.keys())
-    selected_activators: list[str] = []
-    max_temp = 700
-
-    if input_mode == "แบบรวดเร็ว (2 ขั้น)":
-        col1, col2 = st.columns(2, gap="large")
-        with col1:
-            selected_biomass = st.selectbox(
-                "1. เลือกวัสดุเหลือทิ้งที่มี",
-                options=biomass_options,
-                index=0,
-                key="farmer_fast_biomass",
+    col_bench, col_shap = st.columns([6, 5], gap="large")
+    with col_bench:
+        st.markdown("##### ตารางเปรียบเทียบโมเดล (P0 / P1 / P2 / P3 Temporal & Leakage Gap)")
+        bench_df = mock_engine.get_benchmark_df(level=int(level_choice))
+        rows_html: list[str] = []
+        best_model = str((l1_info if level_choice == 1 else l2_info).get("model_name", ""))
+        for _, r in bench_df.iterrows():
+            m_name = str(r.get("Model", ""))
+            cls = " class='top-model'" if m_name == best_model else ""
+            rows_html.append(
+                f"<tr{cls}>"
+                f"<td><strong>{html.escape(m_name)}</strong></td>"
+                f"<td class='num'>{_fmt_metric(r.get('P0_Random'))}</td>"
+                f"<td class='num'>{_fmt_metric(r.get('P1_Group_DOI'))}</td>"
+                f"<td class='num'>{_fmt_metric(r.get('P2_Leave_Biomass'))}</td>"
+                f"<td class='num'>{_fmt_metric(r.get('P3_Temporal'))}</td>"
+                f"<td class='num'>{_fmt_metric(r.get('Leakage_Gap'))}</td>"
+                "</tr>"
             )
-        with col2:
-            equip_options = list(mock_engine.EQUIPMENT_LEVELS.keys())
-            selected_equip = st.selectbox(
-                "2. เลือกระดับเตาเผาและอุปกรณ์ที่มี",
-                options=equip_options,
-                index=0,
-                key="farmer_fast_equip",
-            )
-        equip_cfg = mock_engine.EQUIPMENT_LEVELS[selected_equip]
-        max_temp = int(equip_cfg["max_temp"])
-        selected_activators = list(equip_cfg["activators"])
-    else:
-        col1, col2, col3 = st.columns(3, gap="medium")
-        with col1:
-            selected_biomass = st.selectbox(
-                "1. เลือกวัสดุเหลือทิ้งที่มี",
-                options=biomass_options,
-                index=0,
-                key="farmer_custom_biomass",
-            )
-        with col2:
-            selected_activators = st.multiselect(
-                "2. เลือกสารที่หาได้",
-                options=mock_engine.ACTIVATORS,
-                default=["KOH", "K2CO3", "CO2 (กายภาพ)"],
-                key="farmer_custom_activators",
-            )
-        with col3:
-            max_temp = st.slider(
-                "3. อุณหภูมิเตาสูงสุด (°C)",
-                min_value=500,
-                max_value=850,
-                value=700,
-                step=50,
-                key="farmer_custom_temp",
-            )
+        bench_html = (
+            "<div class='lab-table-wrap'><table class='lab-table'>"
+            "<thead><tr>"
+            "<th>Model</th>"
+            "<th class='num'>P0 Random</th>"
+            "<th class='num'>P1 Group DOI</th>"
+            "<th class='num'>P2 Leave-Biomass</th>"
+            "<th class='num'>P3 Temporal</th>"
+            "<th class='num'>Leakage Gap</th>"
+            "</tr></thead>"
+            f"<tbody>{''.join(rows_html)}</tbody>"
+            "</table></div>"
+        )
+        st.markdown(bench_html, unsafe_allow_html=True)
 
-    st.markdown("<div style='height:0.35rem'></div>", unsafe_allow_html=True)
-    view_mode = st.radio(
-        "รูปแบบการแสดงผลลัพธ์",
-        options=["มุมมองเข้าใจง่าย", "มุมมองละเอียด"],
-        horizontal=True,
-        key="farmer_view_mode",
-    )
-
-    if not selected_activators:
-        st.info("กรุณาเลือกสารที่หาได้อย่างน้อย 1 ชนิด เพื่อดูสูตรแนะนำ")
-        return
-
-    recipes = mock_engine.recommend_for_farmer(
-        biomass_group=selected_biomass,
-        max_temp=max_temp,
-        activators=selected_activators,
-        meas_temp=25,
-    )
-
-    if not recipes:
-        st.info("ไม่พบสูตรที่เหมาะสมในช่วงอุณหภูมิและสารที่เลือก กรุณาลองปรับอุณหภูมิหรือเพิ่มชนิดสาร")
-        return
-
-    st.markdown(
-        f"<div class='step-header'>สูตรแนะนำ {len(recipes)} อันดับแรกสำหรับ{html.escape(selected_biomass)}</div>",
-        unsafe_allow_html=True,
-    )
-
-    show_detail = view_mode == "มุมมองละเอียด"
-    for r in recipes:
-        grade = str(r.get("grade", "พอใช้"))
-        g_color, g_bg, g_border = grade_styles.get(grade, grade_styles["พอใช้"])
-        steps_li = "".join(f"<li>{html.escape(step)}</li>" for step in r.get("steps_thai", []))
-
-        detail_html = ""
-        if show_detail:
-            c_color, c_bg, c_border = conf_styles.get(
-                str(r.get("status_color", "amber")), conf_styles["amber"]
-            )
-            detail_html = (
-                "<div class='farmer-detail-bar'>"
-                f"<span>ค่าการดูดซับ: <strong class='mono-val'>{r['uptake_mmol_g']:.2f} mmol/g</strong></span>"
-                f"<span>ช่วงคาดการณ์ (80%): <strong class='mono-val'>{r['ci80_low']:.2f} – {r['ci80_high']:.2f} mmol/g</strong></span>"
-                f"<span class='farmer-conf-pill' style='color:{c_color}; background:{c_bg}; border-color:{c_border};'>"
-                f"{html.escape(str(r.get('status_text', '')))}</span>"
+    with col_shap:
+        st.markdown("##### อันดับความสำคัญตัวแปร (Global Mean |SHAP|)")
+        shap_items = mock_engine.get_shap_importance(level=int(level_choice), top_n=10)
+        max_shap = max((float(x["mean_abs_shap"]) for x in shap_items), default=1.0) or 1.0
+        shap_rows: list[str] = []
+        for item in shap_items:
+            val = float(item["mean_abs_shap"])
+            pct = min(100.0, (val / max_shap) * 100.0)
+            shap_rows.append(
+                "<div style='display:grid; grid-template-columns:1.4fr 1.6fr 0.6fr; align-items:center; gap:0.5rem; margin-bottom:0.42rem; font-size:0.84rem;'>"
+                f"<div class='mono-val' style='overflow:hidden; text-overflow:ellipsis; white-space:nowrap;'>{html.escape(str(item['feature']))}</div>"
+                "<div style='background:#ECEFEA; border-radius:3px; height:10px; overflow:hidden;'>"
+                f"<div style='background:#23533A; width:{pct:.1f}%; height:100%;'></div></div>"
+                f"<div class='mono-val' style='text-align:right;'>{val:.4f}</div>"
                 "</div>"
             )
-
-        card_html = (
-            "<div class='farmer-card'>"
-            "<div class='farmer-card-top'>"
-            f"<span class='farmer-rank'>สูตรแนะนำอันดับที่ {int(r['rank'])}</span>"
-            f"<span class='farmer-badge' style='color:{g_color}; background:{g_bg}; border-color:{g_border};'>"
-            f"ระดับคุณภาพ: {html.escape(grade)}</span>"
-            "</div>"
-            f"<div class='farmer-headline'>จับ CO2 ได้ประมาณ {r['co2_kg_per_ton']:.1f} กก. ต่อถ่าน 1 ตัน</div>"
-            f"<div class='farmer-summary'>วิธีกระตุ้น: {html.escape(str(r['activator']))} | "
-            f"อุณหภูมิเผา {int(r['act_temp'])} °C | เวลา {r['act_time']:.1f} ชม.</div>"
-            f"<ul class='farmer-steps'>{steps_li}</ul>"
-            f"{detail_html}"
-            "</div>"
+        st.markdown(
+            f"<div class='shap-panel'>{''.join(shap_rows)}</div>",
+            unsafe_allow_html=True,
         )
-        st.markdown(card_html, unsafe_allow_html=True)
+
+    with st.expander(f"ขอบเขตข้อมูลฝึกจริงของ Level {level_choice} (Training Ranges)", expanded=False):
+        ranges = mock_engine.get_training_ranges(level=int(level_choice))
+        range_rows = "".join(
+            "<tr>"
+            f"<td><strong>{html.escape(r['parameter'])}</strong></td>"
+            f"<td class='num'>{html.escape(r['min_max'])}</td>"
+            f"<td>{html.escape(r['unit'])}</td>"
+            f"<td>{html.escape(r['note'])}</td>"
+            "</tr>"
+            for r in ranges
+        )
+        st.markdown(
+            "<div class='lab-table-wrap'><table class='lab-table'>"
+            "<thead><tr><th>ตัวแปร</th><th class='num'>ช่วงข้อมูลฝึก</th><th>หน่วย</th><th>หมายเหตุ</th></tr></thead>"
+            f"<tbody>{range_rows}</tbody></table></div>",
+            unsafe_allow_html=True,
+        )
 
 
 def main() -> None:
     st.set_page_config(
-        page_title="คัดกรองความสามารถในการดูดซับ CO2 ของถ่านกัมมันต์ (29YCSC01720T)",
+        page_title="ระบบคัดกรองความสามารถในการดูดซับ CO2 ของถ่านกัมมันต์",
         layout="wide",
         initial_sidebar_state="collapsed",
     )
@@ -1419,47 +1607,25 @@ def main() -> None:
     masthead_html = (
         "<div class='lab-masthead'>"
         "<h1 class='lab-title'>ระบบคัดกรองความสามารถในการดูดซับ CO2 ของถ่านกัมมันต์จากชีวมวลเหลือทิ้งทางการเกษตร</h1>"
-        "<div class='lab-meta'><span class='lab-code'>29YCSC01720T</span> "
-        "โครงงานสาขาวิทยาการคอมพิวเตอร์ (YSC 2027) | "
-        "โรงเรียนวิทยาศาสตร์จุฬาภรณราชวิทยาลัย ลพบุรี</div>"
-        "<p class='lab-desc'>ประเมินค่าการดูดซับแก๊สคาร์บอนไดออกไซด์ที่ความดัน 1 bar พร้อมช่วงความไม่แน่นอน 80% "
-        "การตรวจสอบสภาวะนอกขอบเขตข้อมูลฝึก และคำอธิบายผลกระทบรายตัวแปรสำหรับวางแผนการเผากระตุ้นในห้องปฏิบัติการ</p>"
+        "<div style='font-size:0.86rem; color:#23533A; margin-top:0.28rem;'>"
+        "ขับเคลื่อนด้วยโมเดล ML ที่ฝึกจริง: Level 1 Random Forest (ก่อนสังเคราะห์) และ Level 2 LightGBM (หลังวิเคราะห์รูพรุน) พร้อม Conformal Prediction 80%"
+        "</div>"
         "</div>"
     )
     st.markdown(masthead_html, unsafe_allow_html=True)
 
-    app_mode = st.radio(
-        "โหมดการใช้งาน",
-        options=[
-            "โหมดใช้งานง่าย (สำหรับเกษตรกร / ผู้ใช้ทั่วไป)",
-            "โหมดนักวิจัย (สำหรับผู้เชี่ยวชาญ)",
-        ],
-        horizontal=True,
-        label_visibility="collapsed",
-        key="app_mode",
-    )
+    tab_predict, tab_recommend, tab_metrics = st.tabs(["โหมดทำนาย", "โหมดแนะนำ", "ประสิทธิภาพโมเดล"])
 
-    if app_mode == "โหมดใช้งานง่าย (สำหรับเกษตรกร / ผู้ใช้ทั่วไป)":
-        _render_farmer_mode()
-    else:
-        tab_predict, tab_recommend, tab_benchmark = st.tabs(
-            [
-                "ทำนายค่าการดูดซับ",
-                "แนะนำสภาวะการผลิต",
-                "ข้อมูลฐานและเกณฑ์เปรียบเทียบ",
-            ]
-        )
-
-        with tab_predict:
-            _render_predict_tab()
-        with tab_recommend:
-            _render_recommend_tab()
-        with tab_benchmark:
-            _render_benchmark_tab()
+    with tab_predict:
+        _render_predict_tab()
+    with tab_recommend:
+        _render_recommend_tab()
+    with tab_metrics:
+        _render_metrics_tab()
 
     footer_html = (
         "<div class='lab-footer'>"
-        "<span>โครงงาน 29YCSC01720T — สาขาวิทยาการคอมพิวเตอร์ โรงเรียนวิทยาศาสตร์จุฬาภรณราชวิทยาลัย ลพบุรี</span>"
+        "<span>ระบบคัดกรองความสามารถในการดูดซับ CO2 ของถ่านกัมมันต์จากชีวมวล</span>"
         "<span>ภาพพื้นหลัง: กะลาและเปลือกมะพร้าว เกาะหมาก จ.ตราด โดย Vyacheslav Argenberg "
         "(<a href='https://commons.wikimedia.org/wiki/File:Koh_Mak_(island),_Thailand,_Coconut_shells.jpg' target='_blank' rel='noopener noreferrer'>CC BY 4.0</a>)</span>"
         "</div>"

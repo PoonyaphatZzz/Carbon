@@ -2,4 +2,5 @@ Paper/
 __pycache__/
 *.pyc
 .DS_Store
-Carbon_UI_Preview.html
+html_preview/
+

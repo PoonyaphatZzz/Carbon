@@ -1,0 +1,589 @@
+"""Real-ML data and prediction helpers for ``web/app.py``.
+
+Delegates Level 1 (Random Forest) and Level 2 (LightGBM) predictions,
+conformal intervals, OOD checks, feature attributions, benchmarks, and
+training ranges to ``ml_engine.py`` backed by ``models/trained/``.
+"""
+
+from __future__ import annotations
+
+import math
+from pathlib import Path
+import sys
+from typing import Any
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+import ml_engine  # noqa: E402
+
+_CO2_MMOL_TO_MG_PER_G = 44.01
+
+FARMER_CROPS: list[dict] = [
+    {
+        "id": "coconut_shell",
+        "name": "กะลามะพร้าว",
+        "group_label": "เปลือกแข็งและเมล็ด",
+        "model_group": "เปลือกแข็ง/เมล็ด",
+        "note": "พบมากในภาคใต้และภาคกลาง เนื้อแข็งคาร์บอนคงตัวสูง ให้รูพรุนละเอียดดี",
+        "photo_file": "coconut.jpg",
+    },
+    {
+        "id": "sugarcane_bagasse",
+        "name": "ชานอ้อย",
+        "group_label": "ฟาง-แกลบ-ชานอ้อย",
+        "model_group": "ฟาง-แกลบ-ชานอ้อย",
+        "note": "เหลือทิ้งจากโรงงานน้ำตาลและไร่อ้อย มีเส้นใยเซลลูโลสสูง เหมาะกับการกระตุ้นสร้างรูพรุนผสม",
+        "photo_file": "sugarcane.jpg",
+    },
+    {
+        "id": "rice_husk_straw",
+        "name": "แกลบและฟางข้าว",
+        "group_label": "ฟาง-แกลบ-ชานอ้อย",
+        "model_group": "ฟาง-แกลบ-ชานอ้อย",
+        "note": "หาได้ทั่วไปตามโรงสีและแปลงนา มีซิลิกาธรรมชาติสูงจึงควรเลือกสารกระตุ้นที่เหมาะสม",
+        "photo_file": "rice_straw.jpg",
+    },
+    {
+        "id": "corncob",
+        "name": "ซังข้าวโพด",
+        "group_label": "ฟาง-แกลบ-ชานอ้อย",
+        "model_group": "ฟาง-แกลบ-ชานอ้อย",
+        "note": "เศษเหลือหลังเก็บเกี่ยวในภาคเหนือและอีสาน โครงสร้างโปร่งและกระตุ้นรูพรุนได้ง่าย",
+        "photo_file": "corn.jpg",
+    },
+    {
+        "id": "bamboo_wood",
+        "name": "ไม้ไผ่และเศษไม้",
+        "group_label": "ไม้และเส้นใยแข็ง",
+        "model_group": "อื่น ๆ",
+        "note": "เศษไผ่และขี้เลื่อยโรงไม้ ให้โครงสร้างรูพรุนสม่ำเสมอและคงรูปหลังเผาได้ดี",
+        "photo_file": "bamboo.jpg",
+    },
+    {
+        "id": "pomelo_fruit_peel",
+        "name": "เปลือกส้มโอและผลไม้",
+        "group_label": "เปลือกผลไม้",
+        "model_group": "เปลือกผลไม้",
+        "note": "เปลือกส้มโอ ทุเรียน และผลไม้แปรรูป มีหมู่ฟังก์ชันออกซิเจนตามธรรมชาติ",
+        "photo_file": "pomelo.jpg",
+    },
+]
+
+_CROP_TO_MODEL_GROUP: dict[str, str] = {
+    c["name"]: c["model_group"] for c in FARMER_CROPS
+}
+
+_ACTIVATOR_TO_ENGINE: dict[str, str] = {
+    "KOH": "KOH",
+    "K2CO3": "K2CO3",
+    "H3PO4": "H3PO4",
+    "ZnCl2": "ZnCl2",
+    "NaOH": "NaOH",
+    "CO2 (ไอน้ำ/ก๊าซ)": "CO2",
+    "CO2 (กายภาพ)": "CO2",
+    "CO2": "CO2",
+    "Steam": "Steam",
+}
+
+_ACT_REASONS: dict[str, str] = {
+    "KOH": "ช่วยกัดกร่อนผนังคาร์บอนให้เกิดรูพรุนขนาดเล็กกว่า 0.7 nm ได้ดีเยี่ยม",
+    "K2CO3": "เปิดรูพรุนไมโครพอร์ได้ดีโดยกัดกร่อนเตาน้อยกว่าด่างแก่",
+    "ZnCl2": "ช่วยดึงน้ำและสร้างรูพรุนได้ดีในช่วงอุณหภูมิต่ำถึงปานกลาง",
+    "H3PO4": "เกิดพันธะฟอสเฟตช่วยคงผลผลิตถ่านที่อุณหภูมิปานกลางและล้างออกง่าย",
+    "CO2 (ไอน้ำ/ก๊าซ)": "กระตุ้นทางกายภาพโดยไม่ใช้สารเคมีกัดกร่อนและไม่เกิดน้ำเสียด่าง",
+}
+
+EQUIPMENT_TIERS: dict[str, dict] = {
+    "เตาเผาพื้นบ้าน (ไม่เกิน 600 °C)": {
+        "max_temp": 600,
+        "activators": ["CO2 (ไอน้ำ/ก๊าซ)", "H3PO4"],
+    },
+    "เตาคุมอุณหภูมิกลาง (ไม่เกิน 700 °C)": {
+        "max_temp": 700,
+        "activators": ["K2CO3", "H3PO4", "ZnCl2"],
+    },
+    "เตาเผาอุณหภูมิสูง (ไม่เกิน 850 °C)": {
+        "max_temp": 850,
+        "activators": ["KOH", "K2CO3", "H3PO4", "ZnCl2", "CO2 (ไอน้ำ/ก๊าซ)"],
+    },
+}
+
+ACTIVATOR_LIST: list[str] = [
+    "KOH",
+    "K2CO3",
+    "H3PO4",
+    "ZnCl2",
+    "CO2 (ไอน้ำ/ก๊าซ)",
+]
+
+RESEARCHER_PRESETS: dict[str, dict] = {
+    "กำหนดเอง": {},
+    "กะลามะพร้าว + KOH (มาตรฐาน)": {
+        "crop_name": "กะลามะพร้าว",
+        "activator": "KOH",
+        "ratio": 2.5,
+        "carb_temp": 500,
+        "act_temp": 750,
+        "act_time": 1.5,
+        "n_doped": False,
+        "meas_temp": 25,
+    },
+    "แกลบ + KOH เติมไนโตรเจน": {
+        "crop_name": "แกลบและฟางข้าว",
+        "activator": "KOH",
+        "ratio": 2.5,
+        "carb_temp": 500,
+        "act_temp": 750,
+        "act_time": 1.5,
+        "n_doped": True,
+        "meas_temp": 25,
+    },
+    "ซังข้าวโพด + H3PO4 (อุณหภูมิปานกลาง)": {
+        "crop_name": "ซังข้าวโพด",
+        "activator": "H3PO4",
+        "ratio": 2.0,
+        "carb_temp": 450,
+        "act_temp": 550,
+        "act_time": 1.5,
+        "n_doped": False,
+        "meas_temp": 25,
+    },
+    "ไม้ไผ่ + K2CO3 (ลดการกัดกร่อน)": {
+        "crop_name": "ไม้ไผ่และเศษไม้",
+        "activator": "K2CO3",
+        "ratio": 2.0,
+        "carb_temp": 500,
+        "act_temp": 750,
+        "act_time": 1.5,
+        "n_doped": True,
+        "meas_temp": 25,
+    },
+    "ชานอ้อย + KOH (กระตุ้นรูพรุนผสม)": {
+        "crop_name": "ชานอ้อย",
+        "activator": "KOH",
+        "ratio": 2.5,
+        "carb_temp": 500,
+        "act_temp": 750,
+        "act_time": 1.5,
+        "n_doped": False,
+        "meas_temp": 25,
+    },
+}
+
+
+def _fmt_metric(val: Any) -> str:
+    if val is None:
+        return "—"
+    try:
+        fval = float(val)
+    except (TypeError, ValueError):
+        return str(val)
+    if math.isnan(fval):
+        return "—"
+    return f"{fval:.4f}"
+
+
+def get_benchmark_rows(level: int = 1) -> list[dict[str, str]]:
+    """Return real P0/P1/P2/P3 benchmark rows from ``table9_benchmark_P0_P1_P2.csv``."""
+    df = ml_engine.get_benchmark_df(level=level)
+    rows: list[dict[str, str]] = []
+    for rec in df.to_dict("records"):
+        rows.append(
+            {
+                "model": str(rec.get("Model", "")),
+                "p0_random": _fmt_metric(rec.get("P0_Random")),
+                "p1_group_doi": _fmt_metric(rec.get("P1_Group_DOI")),
+                "p2_leave_biomass": _fmt_metric(rec.get("P2_Leave_Biomass")),
+                "p3_temporal": _fmt_metric(rec.get("P3_Temporal")),
+                "leakage_gap": _fmt_metric(rec.get("Leakage_Gap")),
+            }
+        )
+    return rows
+
+
+def get_p3_summary() -> list[dict[str, Any]]:
+    """Return real P3 holdout evaluation metrics for Level 1 & Level 2."""
+    return ml_engine.get_p3_evaluation()
+
+
+def get_shap_global(level: int = 1, top_n: int = 8) -> list[dict[str, Any]]:
+    """Return real global mean |SHAP| feature importances."""
+    return ml_engine.get_shap_importance(level=level, top_n=top_n)
+
+
+def get_training_scope_rows(level: int = 1) -> list[dict[str, str]]:
+    """Return real training range bounds from the deployed model artifact."""
+    return ml_engine.get_training_ranges(level=level)
+
+
+def get_model_summary() -> dict[str, Any]:
+    """Return deployed Level 1 & Level 2 artifact metadata."""
+    return ml_engine.get_model_info()
+
+
+BENCHMARK_ROWS: list[dict[str, str]] = get_benchmark_rows(level=1)
+TRAINING_SCOPE_ROWS: list[dict[str, str]] = get_training_scope_rows(level=1)
+
+
+def _resolve_crop(crop_name: str) -> str:
+    text = (crop_name or "").strip()
+    for crop in FARMER_CROPS:
+        if text == crop["name"]:
+            return crop["name"]
+    for crop in FARMER_CROPS:
+        if text.startswith(crop["name"]):
+            return crop["name"]
+    for crop in FARMER_CROPS:
+        if crop["name"] in text:
+            return crop["name"]
+    return FARMER_CROPS[0]["name"]
+
+
+def _ratio_display(activator: str, ratio: float) -> str:
+    if activator.startswith("CO2"):
+        return "ไม่ใช้สารเคมี (แก๊ส CO2/ไอน้ำ)"
+    return f"{ratio:.1f} : 1"
+
+
+def _to_engine_inputs(inputs: dict[str, Any]) -> dict[str, Any]:
+    """Map ``web/app.py`` UI inputs into ``ml_engine.predict_uptake`` schema."""
+    raw_crop = str(inputs.get("crop_name") or inputs.get("biomass") or FARMER_CROPS[0]["name"])
+    crop = _resolve_crop(raw_crop)
+    model_group = _CROP_TO_MODEL_GROUP.get(crop, raw_crop)
+
+    raw_act = str(inputs.get("activator", "KOH"))
+    engine_act = _ACTIVATOR_TO_ENGINE.get(raw_act, raw_act)
+
+    payload: dict[str, Any] = {
+        "biomass_group": model_group,
+        "biomass": raw_crop,
+        "activator": engine_act,
+        "ratio": float(inputs.get("ratio", 2.5)),
+        "carb_temp": float(inputs.get("carb_temp", 500)),
+        "act_temp": float(inputs.get("act_temp", 750)),
+        "act_time": float(inputs.get("act_time", 1.5)),
+        "n_doped": bool(inputs.get("n_doped", False)),
+        "meas_temp": float(inputs.get("meas_temp", 25)),
+        "measure_pressure": float(inputs.get("measure_pressure", 1.0)),
+    }
+    for col in ml_engine.LEVEL2_EXTRA_COLS:
+        if col in inputs and inputs[col] is not None and inputs[col] != "":
+            payload[col] = inputs[col]
+    return payload
+
+
+def _format_engine_result(res: dict[str, Any]) -> dict[str, Any]:
+    """Adapt ``ml_engine.predict_uptake`` response for ``web/app.py``."""
+    uptake = float(res["uptake_mmol_g"])
+    shap_items = [
+        {
+            "label": str(item.get("feature", "")),
+            "impact": float(item.get("impact", 0.0)),
+            "reason": str(item.get("reason", "")),
+        }
+        for item in res.get("shap_contributions", [])
+    ]
+    return {
+        "uptake_mmol_g": uptake,
+        "uptake_mg_g": round(uptake * _CO2_MMOL_TO_MG_PER_G, 1),
+        "ci80_low": float(res["ci80_low"]),
+        "ci80_high": float(res["ci80_high"]),
+        "status_tier": str(res["confidence_level"]),
+        "status_label": str(res["status_label"]),
+        "mahalanobis_dist": float(res["mahalanobis_dist"]),
+        "ood_reasons": list(res.get("ood_reasons", [])),
+        "base_value": float(res["base_value"]),
+        "shap_items": shap_items,
+        "model_level": int(res["model_level"]),
+        "model_name": str(res["model_name"]),
+        "q_hat_80": float(res["q_hat_80"]),
+    }
+
+
+def get_researcher_preview(inputs: dict[str, Any], level: int | None = None) -> dict[str, Any]:
+    """Run real trained Level 1 (RF) or Level 2 (LightGBM) prediction for ``web/app.py``."""
+    engine_payload = _to_engine_inputs(inputs)
+    res = ml_engine.predict_uptake(engine_payload, level=level)
+    return _format_engine_result(res)
+
+
+def _candidate_grid(
+    crop_name: str,
+    max_temp: int,
+    activators: list[str],
+    meas_temp: int,
+    level: int = 1,
+    extra_inputs: dict[str, Any] | None = None,
+) -> list[dict]:
+    crop = _resolve_crop(crop_name)
+    valid_acts = [a for a in activators if a in _ACTIVATOR_TO_ENGINE] or ["CO2 (ไอน้ำ/ก๊าซ)", "H3PO4"]
+    capped_temp = max(480, min(880, int(max_temp)))
+
+    temp_points = sorted({t for t in (500, 550, 600, 650, 700, 750, 800, 850, capped_temp) if t <= capped_temp})
+    raw_specs: list[dict[str, Any]] = []
+    batch_rows: list[dict[str, Any]] = []
+    art = ml_engine._load_artifact(level)
+
+    for act in valid_acts:
+        ratios = (0.0,) if act.startswith("CO2") else (1.5, 2.0, 2.5, 3.0)
+        for temp in temp_points:
+            for ratio in ratios:
+                for n_doped in (False, True):
+                    if act.startswith("CO2") and n_doped and capped_temp <= 620:
+                        continue
+                    act_time = 1.5 if temp >= 650 else 1.0
+                    carb_temp = 450 if temp <= 550 else 500
+                    ui_inp: dict[str, Any] = {
+                        "crop_name": crop,
+                        "activator": act,
+                        "ratio": ratio,
+                        "carb_temp": carb_temp,
+                        "act_temp": temp,
+                        "act_time": act_time,
+                        "n_doped": n_doped,
+                        "meas_temp": meas_temp,
+                    }
+                    if extra_inputs:
+                        ui_inp.update(extra_inputs)
+                    eng_inp = _to_engine_inputs(ui_inp)
+                    df_row, meta = ml_engine._normalize_inputs(eng_inp, level)
+                    conf_level, ood_reasons, mdist = ml_engine._assess_domain(
+                        df_row, art, meta["raw_activator"]
+                    )
+                    if conf_level == "ood":
+                        continue
+                    batch_rows.append(eng_inp)
+                    raw_specs.append(
+                        {
+                            "crop": crop,
+                            "activator": act,
+                            "ratio": ratio,
+                            "ratio_str": _ratio_display(act, ratio),
+                            "act_temp": temp,
+                            "act_time": act_time,
+                            "n_doped": n_doped,
+                            "conf_level": conf_level,
+                            "ood_reasons": ood_reasons,
+                            "mdist": mdist,
+                        }
+                    )
+
+    if not batch_rows:
+        return []
+
+    preds = ml_engine.predict_batch(batch_rows, level=level)
+    q_hat = float(art["q_hat_80"])
+    candidates: list[dict] = []
+    for spec, pred_val in zip(raw_specs, preds):
+        uptake = round(max(0.0, float(pred_val)), 2)
+        ci_low = round(max(0.0, uptake - q_hat), 2)
+        ci_high = round(uptake + q_hat, 2)
+        candidates.append(
+            {
+                "crop": spec["crop"],
+                "activator": spec["activator"],
+                "ratio": spec["ratio"],
+                "ratio_str": spec["ratio_str"],
+                "act_temp": spec["act_temp"],
+                "act_time": spec["act_time"],
+                "n_doped": spec["n_doped"],
+                "pred": {
+                    "uptake_mmol_g": uptake,
+                    "uptake_mg_g": round(uptake * _CO2_MMOL_TO_MG_PER_G, 1),
+                    "ci80_low": ci_low,
+                    "ci80_high": ci_high,
+                    "status_tier": spec["conf_level"],
+                    "mahalanobis_dist": spec["mdist"],
+                    "ood_reasons": spec["ood_reasons"],
+                    "model_level": level,
+                    "model_name": str(art["model_name"]),
+                },
+            }
+        )
+
+    candidates.sort(
+        key=lambda c: (c["pred"]["uptake_mmol_g"], -c["act_temp"], -c["ratio"]),
+        reverse=True,
+    )
+    return candidates
+
+
+def _build_farmer_steps(crop: str, act: str, ratio_str: str, temp_c: int, time_h: float, n_doped: bool) -> list[str]:
+    carb_temp = 450 if temp_c <= 550 else 500
+    step1 = f"ตาก{crop}ให้แห้งสนิทและบดย่อยเป็นชิ้นเล็ก จากนั้นเผาเป็นถ่านตั้งต้นที่อุณหภูมิประมาณ {carb_temp} °C"
+    if act.startswith("CO2"):
+        step2 = (
+            "คลุกถ่านตั้งต้นกับสารละลายยูเรียเจือจางเพื่อเติมไนโตรเจน แล้วผึ่งให้แห้งก่อนเข้าเตา"
+            if n_doped
+            else "ไม่ต้องแช่สารเคมีกัดกร่อน สามารถนำถ่านตั้งต้นเข้าสู่ขั้นเผากระตุ้นได้ทันที"
+        )
+        step3 = f"เผากระตุ้นที่อุณหภูมิ {temp_c} °C นาน {time_h:.1f} ชั่วโมง พร้อมป้อนไอน้ำหรือแก๊ส CO2 เพื่อเปิดรูพรุน"
+        step4 = "พักถ่านให้เย็นตัวในเตาที่ปิดสนิท แล้วเก็บในภาชนะแห้งกันความชื้น (ไม่ต้องล้างสารเคมี)"
+    else:
+        n_note = " ร่วมกับยูเรียเล็กน้อยเพื่อเพิ่มจุดยึดจับไนโตรเจน" if n_doped else ""
+        step2 = f"คลุกหรือแช่ถ่านตั้งต้นกับ {act} ในอัตราส่วน {ratio_str}{n_note} แล้วผึ่งให้หมาด"
+        step3 = f"เผากระตุ้นในเตาที่อุณหภูมิ {temp_c} °C ต่อเนื่อง {time_h:.1f} ชั่วโมง"
+        step4 = "ปล่อยให้เย็น แล้วล้างด้วยน้ำสะอาดหลายครั้งจนค่าความเป็นกรด-ด่างเป็นกลาง (pH ประมาณ 7) ก่อนตากแห้ง"
+    return [step1, step2, step3, step4]
+
+
+def get_farmer_recommendations(crop_name: str, max_temp: int, activators: list[str]) -> list[dict]:
+    """Return 3 distinct plain-Thai recipes scored by the real trained Level 1 model."""
+    crop = _resolve_crop(crop_name)
+    pool = _candidate_grid(crop, max_temp, activators, meas_temp=25, level=1)
+    if not pool:
+        pool = _candidate_grid(crop, max_temp, ["CO2 (ไอน้ำ/ก๊าซ)", "H3PO4"], meas_temp=25, level=1)
+
+    chosen: list[dict] = []
+    seen_acts: set[str] = set()
+    for cand in pool:
+        if cand["activator"] not in seen_acts:
+            seen_acts.add(cand["activator"])
+            chosen.append(cand)
+            if len(chosen) == 3:
+                break
+
+    for cand in pool:
+        if len(chosen) == 3:
+            break
+        sig = (cand["activator"], cand["act_temp"], cand["ratio"], cand["n_doped"])
+        if all((c["activator"], c["act_temp"], c["ratio"], c["n_doped"]) != sig for c in chosen):
+            if not any(
+                c["activator"] == cand["activator"]
+                and c["n_doped"] == cand["n_doped"]
+                and abs(c["act_temp"] - cand["act_temp"]) < 50
+                for c in chosen
+            ):
+                chosen.append(cand)
+
+    for cand in pool:
+        if len(chosen) == 3:
+            break
+        if cand not in chosen:
+            chosen.append(cand)
+
+    chosen.sort(
+        key=lambda c: (c["pred"]["uptake_mmol_g"], -c["act_temp"], -c["ratio"]),
+        reverse=True,
+    )
+
+    results: list[dict] = []
+    for idx, cand in enumerate(chosen[:3], start=1):
+        pred = cand["pred"]
+        uptake = pred["uptake_mmol_g"]
+        grade = "ดีมาก" if uptake >= 4.2 else ("ดี" if uptake >= 3.2 else "พอใช้")
+        confidence = "มั่นใจสูง" if pred["status_tier"] == "high" else "มั่นใจปานกลาง"
+        n_tag = " พร้อมเติมไนโตรเจน" if cand["n_doped"] else ""
+        results.append(
+            {
+                "rank": idx,
+                "grade": grade,
+                "co2_kg_per_ton": round(uptake * _CO2_MMOL_TO_MG_PER_G, 1),
+                "uptake_mmol_g": uptake,
+                "ci80_low": pred["ci80_low"],
+                "ci80_high": pred["ci80_high"],
+                "confidence": confidence,
+                "activator": cand["activator"],
+                "ratio_str": cand["ratio_str"],
+                "temp_c": cand["act_temp"],
+                "time_h": cand["act_time"],
+                "n_doped": cand["n_doped"],
+                "summary_line": f"ใช้{crop}กระตุ้นด้วย {cand['activator']} ที่ {cand['act_temp']} °C นาน {cand['act_time']:.1f} ชม.{n_tag}",
+                "steps": _build_farmer_steps(
+                    crop,
+                    cand["activator"],
+                    cand["ratio_str"],
+                    cand["act_temp"],
+                    cand["act_time"],
+                    cand["n_doped"],
+                ),
+            }
+        )
+    return results
+
+
+def get_researcher_top5(
+    crop_name: str,
+    max_temp: int,
+    activators: list[str],
+    meas_temp: int = 25,
+    level: int = 1,
+    extra_inputs: dict[str, Any] | None = None,
+) -> list[dict]:
+    """Return top-5 diverse synthesis conditions scored by the real trained model."""
+    crop = _resolve_crop(crop_name)
+    pool = _candidate_grid(
+        crop,
+        max_temp,
+        activators,
+        meas_temp=meas_temp,
+        level=level,
+        extra_inputs=extra_inputs,
+    )
+    selected: list[dict] = []
+
+    seen_acts: set[str] = set()
+    for cand in pool:
+        if cand["activator"] not in seen_acts:
+            seen_acts.add(cand["activator"])
+            selected.append(cand)
+            if len(selected) >= min(3, len(activators) or 2):
+                break
+
+    for cand in pool:
+        if len(selected) == 5:
+            break
+        if cand in selected:
+            continue
+        if not any(
+            s["activator"] == cand["activator"]
+            and s["n_doped"] == cand["n_doped"]
+            and abs(s["act_temp"] - cand["act_temp"]) < 50
+            and abs(s["ratio"] - cand["ratio"]) < 0.5
+            for s in selected
+        ):
+            selected.append(cand)
+
+    for cand in pool:
+        if len(selected) == 5:
+            break
+        if cand not in selected:
+            selected.append(cand)
+
+    selected.sort(
+        key=lambda c: (c["pred"]["uptake_mmol_g"], -c["act_temp"], -c["ratio"]),
+        reverse=True,
+    )
+
+    rows: list[dict] = []
+    for idx, cand in enumerate(selected[:5], start=1):
+        pred = cand["pred"]
+        act = cand["activator"]
+        act_reason = _ACT_REASONS.get(act, "ช่วยพัฒนาโครงสร้างรูพรุนสำหรับดักจับ CO2")
+        n_text = (
+            "ร่วมกับการเติมไนโตรเจนเพื่อเพิ่มจุดจับ CO2 เชิงเคมี"
+            if cand["n_doped"]
+            else "เน้นโครงสร้างรูพรุนไมโครพอร์บริสุทธิ์โดยไม่เติมไนโตรเจน"
+        )
+        rows.append(
+            {
+                "rank": idx,
+                "activator": act,
+                "ratio": cand["ratio"],
+                "ratio_str": cand["ratio_str"],
+                "act_temp": cand["act_temp"],
+                "act_time": cand["act_time"],
+                "n_doped": cand["n_doped"],
+                "uptake_mmol_g": pred["uptake_mmol_g"],
+                "uptake_mg_g": pred["uptake_mg_g"],
+                "ci80_low": pred["ci80_low"],
+                "ci80_high": pred["ci80_high"],
+                "confidence": "ความเชื่อมั่นสูง" if pred["status_tier"] == "high" else "ความเชื่อมั่นปานกลาง",
+                "model_level": pred["model_level"],
+                "model_name": pred["model_name"],
+                "reason": f"{act_reason} ที่อุณหภูมิ {cand['act_temp']} °C (ไม่เกินเพดาน {max_temp} °C) {n_text}",
+            }
+        )
+    return rows

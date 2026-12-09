@@ -1,0 +1,60 @@
+File: bg_real.jpg
+Title: Koh Mak (island), Thailand, Coconut shells.jpg
+Description: Coconut shells. Koh Mak, tropical island, Thailand.
+Author: Vyacheslav Argenberg (https://commons.wikimedia.org/wiki/User:Argenberg)
+Source: https://commons.wikimedia.org/wiki/File:Koh_Mak_(island),_Thailand,_Coconut_shells.jpg
+Direct Image URL (1920x1280): https://upload.wikimedia.org/wikipedia/commons/thumb/5/5b/Koh_Mak_%28island%29%2C_Thailand%2C_Coconut_shells.jpg/1920px-Koh_Mak_%28island%29%2C_Thailand%2C_Coconut_shells.jpg
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+License URL: https://creativecommons.org/licenses/by/4.0/
+
+File: crops/coconut.jpg
+Title: Coconut Shells Drying in the Sun.jpg
+Description: Coconut Shells Drying in the Sun
+Author: Lfvalle1
+Source: https://commons.wikimedia.org/wiki/File:Coconut_Shells_Drying_in_the_Sun.jpg
+Direct Image URL (960x720): https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b2/Coconut_Shells_Drying_in_the_Sun.jpg/960px-Coconut_Shells_Drying_in_the_Sun.jpg
+License: Creative Commons Attribution-Share Alike 3.0 Unported (CC BY-SA 3.0)
+License URL: https://creativecommons.org/licenses/by-sa/3.0
+
+File: crops/rice_straw.jpg
+Title: Straw of the rice.08Oct9.jpg
+Description: Straw of the rice. The straw of the rice plant dried naturally in a paddy field.
+Author: 池田正樹 (masaki ikeda)
+Source: https://commons.wikimedia.org/wiki/File:Straw_of_the_rice.08Oct9.jpg
+Direct Image URL (960x640): https://thumb.wikimedia.org/wikipedia/commons/thumb/8/89/Straw_of_the_rice.08Oct9.jpg/960px-Straw_of_the_rice.08Oct9.jpg
+License: Public domain (PD)
+
+File: crops/sugarcane.jpg
+Title: Starr-160912-0593-Saccharum officinarum-Hawaiian variety Iliopua yellow green stems good for sugar chewing-Maui Nui Botanical Garden Kahului-Maui (29668800175).jpg
+Description: Saccharum officinarum (sugarcane) yellow green stems at Maui Nui Botanical Garden, Kahului, Maui, Hawaii.
+Author: Forest and Kim Starr
+Source: https://commons.wikimedia.org/wiki/File:Starr-160912-0593-Saccharum_officinarum-Hawaiian_variety_Iliopua_yellow_green_stems_good_for_sugar_chewing-Maui_Nui_Botanical_Garden_Kahului-Maui_(29668800175).jpg
+Direct Image URL (960x720): https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4c/Starr-160912-0593-Saccharum_officinarum-Hawaiian_variety_Iliopua_yellow_green_stems_good_for_sugar_chewing-Maui_Nui_Botanical_Garden_Kahului-Maui_%2829668800175%29.jpg/960px-thumbnail.jpg
+License: Creative Commons Attribution 3.0 United States (CC BY 3.0 US)
+License URL: https://creativecommons.org/licenses/by/3.0/us/deed.en
+
+File: crops/corn.jpg
+Title: Dried corn cobs.jpg
+Description: Dried corn cobs with husks.
+Author: Jon Sullivan
+Source: https://commons.wikimedia.org/wiki/File:Dried_corn_cobs.jpg
+Direct Image URL (960x1280): https://upload.wikimedia.org/wikipedia/commons/3/39/Dried_corn_cobs.jpg
+License: Public domain (PD)
+
+File: crops/bamboo.jpg
+Title: Bamboo culms and nodes, Baltimore County, Maryland.jpg
+Description: Green bamboo culms and nodes in a bamboo grove.
+Author: Z3lvs
+Source: https://commons.wikimedia.org/wiki/File:Bamboo_culms_and_nodes,_Baltimore_County,_Maryland.jpg
+Direct Image URL (960x720): https://thumb.wikimedia.org/wikipedia/commons/thumb/6/64/Bamboo_culms_and_nodes%2C_Baltimore_County%2C_Maryland.jpg/960px-Bamboo_culms_and_nodes%2C_Baltimore_County%2C_Maryland.jpg
+License: Creative Commons CC0 1.0 Universal Public Domain Dedication (CC0)
+License URL: http://creativecommons.org/publicdomain/zero/1.0/deed.en
+
+File: crops/pomelo.jpg
+Title: Pomelo fruit.jpg
+Description: Pomelo fruit with peeled segments.
+Author: Ivar Leidus
+Source: https://commons.wikimedia.org/wiki/File:Pomelo_fruit.jpg
+Direct Image URL (960x720): https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f3/Pomelo_fruit.jpg/960px-Pomelo_fruit.jpg
+License: Creative Commons Attribution-Share Alike 4.0 International (CC BY-SA 4.0)
+License URL: https://creativecommons.org/licenses/by-sa/4.0

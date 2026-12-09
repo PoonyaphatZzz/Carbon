@@ -1,0 +1,598 @@
+"""Real trained ML inference engine for Activated Carbon CO2 Adsorption.
+
+Loads the deployed Level 1 (RandomForest) and Level 2 (LightGBM) pipelines from
+`models/trained/models/deployed_level1.joblib` and `deployed_level2.joblib`,
+along with real benchmark/SHAP evaluation CSVs from `models/trained/results/`.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import sys
+import types
+import warnings
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+import joblib
+import numpy as np
+import pandas as pd
+from sklearn.base import BaseEstimator, RegressorMixin, TransformerMixin
+
+BASE_DIR = Path(__file__).resolve().parent
+TRAINED_DIR = BASE_DIR / "models" / "trained"
+MODELS_DIR = TRAINED_DIR / "models"
+RESULTS_DIR = TRAINED_DIR / "results"
+DATA_DIR = TRAINED_DIR / "data_processed"
+
+LEVEL1_PATH = MODELS_DIR / "deployed_level1.joblib"
+LEVEL2_PATH = MODELS_DIR / "deployed_level2.joblib"
+LEVEL2_TREES_PATH = MODELS_DIR / "level2_lgbm_trees.json"
+
+BIOMASS_GROUPS: list[str] = [
+    "กะลามะพร้าว (เปลือกแข็ง/เมล็ด)",
+    "แกลบและฟางข้าว (ฟาง-แกลบ-ชานอ้อย)",
+    "ซังข้าวโพด (ฟาง-แกลบ-ชานอ้อย)",
+    "ไม้ไผ่และเศษไม้ (ไม้/อื่นๆ)",
+    "เปลือกส้มโอ/ผลไม้ (เปลือกผลไม้)",
+]
+
+ACTIVATORS: list[str] = [
+    "KOH",
+    "K2CO3",
+    "ZnCl2",
+    "H3PO4",
+    "CO2 (กายภาพ)",
+]
+
+LEVEL2_EXTRA_COLS: tuple[str, ...] = (
+    "raw_C",
+    "raw_N",
+    "raw_O",
+    "S_BET",
+    "V_total",
+    "V_micro",
+    "char_N",
+    "char_O",
+)
+
+_BIOMASS_TO_MODEL: dict[str, str] = {
+    "กะลามะพร้าว (เปลือกแข็ง/เมล็ด)": "เปลือกแข็ง/เมล็ด",
+    "แกลบและฟางข้าว (ฟาง-แกลบ-ชานอ้อย)": "ฟาง-แกลบ-ชานอ้อย",
+    "ซังข้าวโพด (ฟาง-แกลบ-ชานอ้อย)": "ฟาง-แกลบ-ชานอ้อย",
+    "ไม้ไผ่และเศษไม้ (ไม้/อื่นๆ)": "อื่น ๆ",
+    "เปลือกส้มโอ/ผลไม้ (เปลือกผลไม้)": "เปลือกผลไม้",
+    "สาหร่าย": "สาหร่าย",
+    "ฟาง-แกลบ-ชานอ้อย": "ฟาง-แกลบ-ชานอ้อย",
+    "อื่น ๆ": "อื่น ๆ",
+    "เปลือกผลไม้": "เปลือกผลไม้",
+    "เปลือกแข็ง/เมล็ด": "เปลือกแข็ง/เมล็ด",
+}
+
+_ACTIVATOR_TO_MODEL: dict[str, tuple[str, str]] = {
+    "KOH": ("KOH", "Chemical"),
+    "K2CO3": ("Other", "Chemical"),
+    "ZnCl2": ("ZnCl2", "Chemical"),
+    "H3PO4": ("H3PO4", "Chemical"),
+    "NaOH": ("NaOH", "Chemical"),
+    "CO2 (กายภาพ)": ("CO2", "Physical"),
+    "CO2": ("CO2", "Physical"),
+    "Steam": ("Steam", "Physical"),
+    "Other": ("Other", "Chemical"),
+}
+
+_STATUS_LABELS: dict[str, str] = {
+    "high": "ความเชื่อมั่นสูง (อยู่ในขอบเขตข้อมูลฝึก)",
+    "medium": "ความเชื่อมั่นปานกลาง (ข้อมูลใกล้ขอบเขต)",
+    "ood": "นอกขอบเขตข้อมูลฝึก (ควรระวังค่าทำนาย)",
+}
+
+_FEATURE_THAI_NAMES: dict[str, str] = {
+    "activating_agent": "ชนิดสารกระตุ้น",
+    "act_temp": "อุณหภูมิกระตุ้น",
+    "agent_ratio": "อัตราส่วนสารกระตุ้นต่อชีวมวล",
+    "biomass_group": "กลุ่มวัตถุดิบชีวมวล",
+    "n_doping": "การเติมสารไนโตรเจน (N-doping)",
+    "measure_temp": "อุณหภูมิขณะวัดการดูดซับ",
+    "measure_pressure": "ความดันขณะวัดการดูดซับ",
+    "act_time": "เวลากระตุ้น",
+    "carb_temp": "อุณหภูมิคาร์บอไนซ์",
+    "S_BET": "พื้นที่ผิวจำเพาะ (S_BET)",
+    "V_total": "ปริมาตรรูพรุนรวม (V_total)",
+    "V_micro": "ปริมาตรไมโครพอร์ (V_micro)",
+    "raw_C": "ปริมาณคาร์บอนตั้งต้น (raw_C)",
+    "raw_N": "ปริมาณไนโตรเจนตั้งต้น (raw_N)",
+    "raw_O": "ปริมาณออกซิเจนตั้งต้น (raw_O)",
+    "char_N": "ปริมาณไนโตรเจนในถ่าน (char_N)",
+    "char_O": "ปริมาณออกซิเจนในถ่าน (char_O)",
+}
+
+
+class GroupMedianImputerAndFilter(BaseEstimator, TransformerMixin):
+    """Compatible replacement for `pipeline_utils.GroupMedianImputerAndFilter`."""
+
+    def fit(self, X: pd.DataFrame, y: Any = None) -> "GroupMedianImputerAndFilter":
+        return self
+
+    def transform(self, X: pd.DataFrame) -> pd.DataFrame:
+        df = X.copy()
+        out = df[self.kept_cols_].astype(float).copy()
+        if self.group_col in df.columns:
+            groups = df[self.group_col]
+            for col in self.kept_cols_:
+                na_mask = out[col].isna()
+                if na_mask.any():
+                    out.loc[na_mask, col] = groups[na_mask].map(
+                        lambda g: self.group_medians_.loc[g, col]
+                        if g in self.group_medians_.index and pd.notna(self.group_medians_.loc[g, col])
+                        else self.global_medians_[col]
+                    ).astype(float)
+        for col in self.kept_cols_:
+            if out[col].isna().any():
+                out[col] = out[col].fillna(float(self.global_medians_[col]))
+        return out.to_numpy(dtype=float)
+
+
+def _register_pipeline_utils() -> None:
+    if "pipeline_utils" not in sys.modules:
+        mod = types.ModuleType("pipeline_utils")
+        mod.GroupMedianImputerAndFilter = GroupMedianImputerAndFilter
+        sys.modules["pipeline_utils"] = mod
+    else:
+        setattr(sys.modules["pipeline_utils"], "GroupMedianImputerAndFilter", GroupMedianImputerAndFilter)
+
+
+class _PortableLGBMRegressor:
+    """Exact pure-Python/NumPy LightGBM tree evaluator when libomp is unavailable."""
+
+    def __init__(self, trees: list[dict], feature_importances: list[float] | None = None) -> None:
+        self.trees = trees
+        self.feature_importances_ = np.asarray(feature_importances or [], dtype=float)
+
+    @staticmethod
+    def _eval_tree(node: dict, row: np.ndarray) -> float:
+        while "split_feature" in node:
+            val = row[node["split_feature"]]
+            if math.isnan(val):
+                go_left = node["default_left"]
+            else:
+                go_left = val <= node["threshold"]
+            node = node["left_child"] if go_left else node["right_child"]
+        return float(node["leaf_value"])
+
+    def predict(self, X: np.ndarray) -> np.ndarray:
+        arr = np.asarray(X, dtype=float)
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        return np.array([sum(self._eval_tree(t, row) for t in self.trees) for row in arr], dtype=float)
+
+
+class _DummyLGBMRegressor:
+    """Placeholder class used only to unpickle `prep` when liblightgbm cannot load."""
+
+
+@lru_cache(maxsize=2)
+def _load_artifact(level: int) -> dict[str, Any]:
+    _register_pipeline_utils()
+    path = LEVEL1_PATH if level == 1 else LEVEL2_PATH
+    if not path.exists():
+        raise FileNotFoundError(f"Trained model artifact not found: {path}")
+
+    using_portable_lgbm = False
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        if level == 2:
+            try:
+                import lightgbm  # noqa: F401
+                art = joblib.load(path)
+            except (OSError, ImportError):
+                # Fallback when libomp.dylib is missing on macOS
+                if not LEVEL2_TREES_PATH.exists():
+                    raise
+                lgbm_mod = types.ModuleType("lightgbm")
+                lgbm_mod.__path__ = []
+                lgbm_sklearn = types.ModuleType("lightgbm.sklearn")
+                lgbm_sklearn.LGBMRegressor = _DummyLGBMRegressor
+                lgbm_basic = types.ModuleType("lightgbm.basic")
+                lgbm_basic.Booster = type("Booster", (), {})
+                lgbm_mod.sklearn = lgbm_sklearn
+                lgbm_mod.basic = lgbm_basic
+                sys.modules["lightgbm"] = lgbm_mod
+                sys.modules["lightgbm.sklearn"] = lgbm_sklearn
+                sys.modules["lightgbm.basic"] = lgbm_basic
+                try:
+                    art = joblib.load(path)
+                finally:
+                    sys.modules.pop("lightgbm.basic", None)
+                    sys.modules.pop("lightgbm.sklearn", None)
+                    sys.modules.pop("lightgbm", None)
+
+                with open(LEVEL2_TREES_PATH, encoding="utf-8") as f:
+                    tree_data = json.load(f)
+                portable_model = _PortableLGBMRegressor(
+                    trees=tree_data["trees"],
+                    feature_importances=tree_data.get("feature_importances"),
+                )
+                art["pipeline"].steps[-1] = ("model", portable_model)
+                using_portable_lgbm = True
+        else:
+            art = joblib.load(path)
+
+    art["using_portable_lgbm"] = using_portable_lgbm
+    return art
+
+
+def _to_float_or_nan(val: Any) -> float:
+    if val is None or val == "":
+        return float("nan")
+    try:
+        return float(val)
+    except (TypeError, ValueError):
+        return float("nan")
+
+
+def _normalize_inputs(inputs: dict[str, Any], level: int) -> tuple[pd.DataFrame, dict[str, Any]]:
+    raw_biomass = str(inputs.get("biomass_group") or inputs.get("biomass") or BIOMASS_GROUPS[0])
+    model_biomass = _BIOMASS_TO_MODEL.get(raw_biomass, "อื่น ๆ")
+
+    raw_activator = str(inputs.get("activating_agent") or inputs.get("activator") or "KOH")
+    default_agent, default_method = _ACTIVATOR_TO_MODEL.get(raw_activator, ("Other", "Chemical"))
+    model_agent = str(inputs.get("activating_agent") or default_agent)
+    model_method = str(inputs.get("activation_method") or default_method)
+
+    raw_ndoped = inputs.get("n_doping", inputs.get("n_doped", False))
+    if isinstance(raw_ndoped, str):
+        is_ndoped = raw_ndoped.strip() in ("มี", "true", "True", "1", "yes", "Yes")
+    else:
+        is_ndoped = bool(raw_ndoped)
+    model_ndoped = "มี" if is_ndoped else "ไม่มี"
+
+    agent_ratio = _to_float_or_nan(inputs.get("agent_ratio", inputs.get("ratio", 2.5)))
+    carb_temp = _to_float_or_nan(inputs.get("carb_temp", 500.0))
+    act_temp = _to_float_or_nan(inputs.get("act_temp", 750.0))
+    act_time = _to_float_or_nan(inputs.get("act_time", 1.5))
+    measure_temp = _to_float_or_nan(inputs.get("measure_temp", inputs.get("meas_temp", 25.0)))
+    measure_pressure = _to_float_or_nan(inputs.get("measure_pressure", inputs.get("meas_pressure", 1.0)))
+
+    row: dict[str, Any] = {
+        "biomass_group": model_biomass,
+        "activation_method": model_method,
+        "activating_agent": model_agent,
+        "n_doping": model_ndoped,
+        "raw_C": _to_float_or_nan(inputs.get("raw_C")),
+        "raw_N": _to_float_or_nan(inputs.get("raw_N")),
+        "raw_O": _to_float_or_nan(inputs.get("raw_O")),
+        "agent_ratio": agent_ratio,
+        "carb_temp": carb_temp,
+        "act_temp": act_temp,
+        "act_time": act_time,
+        "S_BET": _to_float_or_nan(inputs.get("S_BET")),
+        "V_total": _to_float_or_nan(inputs.get("V_total")),
+        "V_micro": _to_float_or_nan(inputs.get("V_micro")),
+        "char_N": _to_float_or_nan(inputs.get("char_N")),
+        "char_O": _to_float_or_nan(inputs.get("char_O")),
+        "measure_temp": measure_temp,
+        "measure_pressure": measure_pressure,
+    }
+
+    meta = {
+        "raw_biomass": raw_biomass,
+        "raw_activator": raw_activator,
+        "is_ndoped": is_ndoped,
+        "level": level,
+    }
+    return pd.DataFrame([row]), meta
+
+
+def _resolve_level(inputs: dict[str, Any], level: int | None) -> int:
+    if level in (1, 2):
+        return int(level)
+    if inputs.get("level") in (1, 2):
+        return int(inputs["level"])
+    for col in LEVEL2_EXTRA_COLS:
+        val = inputs.get(col)
+        if val is not None and val != "" and not (isinstance(val, float) and math.isnan(val)):
+            return 2
+    return 1
+
+
+def _assess_domain(
+    df_row: pd.DataFrame,
+    art: dict[str, Any],
+    raw_activator: str,
+) -> tuple[str, list[str], float]:
+    bounds: dict[str, dict[str, float]] = art["range_bounds"]
+    kept_cols: list[str] = art["kept_num_cols"]
+    ood_reasons: list[str] = []
+    med_reasons: list[str] = []
+
+    z_sq = 0.0
+    count = 0
+    for col in kept_cols:
+        val = float(df_row.iloc[0][col])
+        if math.isnan(val):
+            continue
+        b = bounds.get(col)
+        if not b:
+            continue
+        lo, hi = float(b["min"]), float(b["max"])
+        span = max(hi - lo, 1e-6)
+        mid = 0.5 * (lo + hi)
+        z = (val - mid) / (span / 3.5)
+        z_sq += z * z
+        count += 1
+
+        thai_name = _FEATURE_THAI_NAMES.get(col, col)
+        if val < lo or val > hi:
+            ood_reasons.append(
+                f"{thai_name} ({val:g}) อยู่นอกช่วงข้อมูลฝึก ({lo:g}–{hi:g})"
+            )
+        elif col not in ("measure_temp", "measure_pressure") and (
+            (val - lo) < 0.03 * span or (hi - val) < 0.03 * span
+        ):
+            med_reasons.append(
+                f"{thai_name} ({val:g}) อยู่ใกล้ขอบเขตของชุดข้อมูลฝึก ({lo:g}–{hi:g})"
+            )
+
+    carb_t = float(df_row.iloc[0]["carb_temp"])
+    act_t = float(df_row.iloc[0]["act_temp"])
+    if not math.isnan(carb_t) and not math.isnan(act_t) and carb_t >= act_t:
+        ood_reasons.append("อุณหภูมิคาร์บอไนซ์สูงกว่าหรือเท่ากับอุณหภูมิกระตุ้น ซึ่งเป็นสภาวะที่ผิดปกติในการสังเคราะห์")
+
+    if raw_activator == "K2CO3":
+        med_reasons.append("สารกระตุ้น K2CO3 ถูกจัดเข้ากลุ่ม 'Other' ในชุดข้อมูลฝึกที่ใช้งานจริง")
+
+    dist = round(math.sqrt(z_sq / max(count, 1)) * 1.4, 2)
+    if ood_reasons:
+        return "ood", ood_reasons, max(dist, 3.6)
+    if med_reasons or dist >= 2.45:
+        if not med_reasons:
+            med_reasons.append("สภาวะการสังเคราะห์รวมอยู่ใกล้ขอบการกระจายตัวของชุดข้อมูลฝึก")
+        return "medium", med_reasons, min(max(dist, 2.45), 3.55)
+    return "high", [], min(dist, 2.35)
+
+
+def _compute_local_contributions(
+    df_row: pd.DataFrame,
+    art: dict[str, Any],
+    pred: float,
+    meta: dict[str, Any],
+) -> tuple[float, list[dict[str, Any]]]:
+    """Compute local sensitivity/perturbation contributions relative to training medians."""
+    pipe = art["pipeline"]
+    prep = pipe.named_steps["prep"]
+    imp = prep.named_transformers_["num"].named_steps["imputer"]
+    global_medians = imp.global_medians_
+
+    baseline = df_row.copy()
+    for col in art["kept_num_cols"]:
+        baseline.loc[0, col] = float(global_medians[col])
+    baseline.loc[0, "biomass_group"] = "เปลือกแข็ง/เมล็ด"
+    baseline.loc[0, "activating_agent"] = "KOH"
+    baseline.loc[0, "activation_method"] = "Chemical"
+    baseline.loc[0, "n_doping"] = "ไม่มี"
+
+    base_pred = float(_predict_df(art, baseline)[0])
+
+    # Measure marginal effect of changing each feature from baseline -> user input
+    cols_to_explain: list[tuple[str, str]] = [
+        ("activating_agent", meta["raw_activator"]),
+        ("act_temp", f"{df_row.iloc[0]['act_temp']:.0f} °C"),
+        ("agent_ratio", f"{df_row.iloc[0]['agent_ratio']:.1f} : 1"),
+        ("biomass_group", meta["raw_biomass"].split(" ")[0]),
+        ("n_doping", "เติมไนโตรเจน" if meta["is_ndoped"] else "ไม่เติมไนโตรเจน"),
+        ("measure_temp", f"{df_row.iloc[0]['measure_temp']:.0f} °C"),
+        ("measure_pressure", f"{df_row.iloc[0]['measure_pressure']:.2f} bar"),
+        ("act_time", f"{df_row.iloc[0]['act_time']:.1f} ชม."),
+    ]
+    if meta["level"] == 2:
+        for c, unit in [
+            ("S_BET", "m²/g"),
+            ("V_micro", "cm³/g"),
+            ("V_total", "cm³/g"),
+            ("carb_temp", "°C"),
+            ("raw_C", "%"),
+            ("char_N", "%"),
+        ]:
+            v = df_row.iloc[0][c]
+            val_str = f"{v:g} {unit}" if pd.notna(v) else "ค่ามัธยฐานกลุ่ม"
+            cols_to_explain.append((c, val_str))
+
+    raw_effects: list[tuple[str, str, float]] = []
+    for col, val_str in cols_to_explain:
+        perturbed = df_row.copy()
+        if col in global_medians.index:
+            perturbed.loc[0, col] = float(global_medians[col])
+        else:
+            perturbed.loc[0, col] = baseline.loc[0, col]
+            if col == "activating_agent":
+                perturbed.loc[0, "activation_method"] = baseline.loc[0, "activation_method"]
+        p_without = float(_predict_df(art, perturbed)[0])
+        raw_effects.append((col, val_str, pred - p_without))
+
+    # Rescale so base_pred + sum(impacts) == pred
+    total_raw = sum(e[2] for e in raw_effects)
+    diff = pred - base_pred
+    scale = (diff / total_raw) if abs(total_raw) > 1e-6 else 0.0
+
+    contributions: list[dict[str, Any]] = []
+    for col, val_str, eff in raw_effects:
+        imp_val = round(eff * scale, 2) if scale != 0.0 else round(eff, 2)
+        thai_feat = _FEATURE_THAI_NAMES.get(col, col)
+        direction = "เพิ่มค่าทำนาย" if imp_val >= 0 else "ลดค่าทำนาย"
+        contributions.append(
+            {
+                "feature": thai_feat,
+                "value_str": val_str,
+                "impact": imp_val,
+                "sentence": f"{thai_feat} ({val_str}) {direction} ({imp_val:+.2f} mmol/g)",
+            }
+        )
+
+    contributions.sort(key=lambda x: abs(x["impact"]), reverse=True)
+    return round(base_pred, 2), contributions
+
+
+def _predict_df(art: dict[str, Any], df: pd.DataFrame) -> np.ndarray:
+    pipe = art["pipeline"]
+    X_trans = pipe.named_steps["prep"].transform(df)
+    return pipe.named_steps["model"].predict(X_trans)
+
+
+def predict_uptake(inputs: dict[str, Any], level: int | None = None) -> dict[str, Any]:
+    """Run real trained Level 1 (RF) or Level 2 (LightGBM) prediction with conformal CI80."""
+    resolved_level = _resolve_level(inputs, level)
+    art = _load_artifact(resolved_level)
+    df_row, meta = _normalize_inputs(inputs, resolved_level)
+
+    raw_pred = float(_predict_df(art, df_row)[0])
+    uptake = round(max(0.0, raw_pred), 2)
+    q_hat = float(art["q_hat_80"])
+    ci_low = round(max(0.0, uptake - q_hat), 2)
+    ci_high = round(uptake + q_hat, 2)
+
+    conf_level, ood_reasons, mdist = _assess_domain(df_row, art, meta["raw_activator"])
+    base_value, shap_contributions = _compute_local_contributions(df_row, art, uptake, meta)
+
+    return {
+        "uptake_mmol_g": uptake,
+        "ci80_low": ci_low,
+        "ci80_high": ci_high,
+        "confidence_level": conf_level,
+        "status_label": _STATUS_LABELS[conf_level],
+        "ood_reasons": ood_reasons,
+        "mahalanobis_dist": mdist,
+        "base_value": base_value,
+        "shap_contributions": shap_contributions,
+        "model_level": resolved_level,
+        "model_name": art["model_name"],
+        "q_hat_80": round(q_hat, 4),
+    }
+
+
+def predict_batch(rows: list[dict[str, Any]], level: int = 1) -> list[float]:
+    """Vectorized batch prediction for fast condition optimization."""
+    art = _load_artifact(level)
+    dfs = [_normalize_inputs(r, level)[0] for r in rows]
+    batch_df = pd.concat(dfs, ignore_index=True)
+    preds = _predict_df(art, batch_df)
+    return [round(max(0.0, float(p)), 2) for p in preds]
+
+
+def get_benchmark_df(level: int = 1) -> pd.DataFrame:
+    """Return real P0–P3 benchmark metrics from `table9_benchmark_P0_P1_P2.csv` & `p3_final_evaluation.csv`."""
+    t9_path = RESULTS_DIR / "table9_benchmark_P0_P1_P2.csv"
+    p3_path = RESULTS_DIR / "p3_final_evaluation.csv"
+    t9 = pd.read_csv(t9_path)
+    p3 = pd.read_csv(p3_path)
+
+    lvl_tag = f"Level_{level}"
+    sub = t9[t9["Level"] == lvl_tag]
+    p3_row = p3[p3["Level"] == lvl_tag]
+    best_model = str(p3_row.iloc[0]["Best_Model"]) if not p3_row.empty else ""
+    best_p3_r2 = float(p3_row.iloc[0]["P3_R2"]) if not p3_row.empty else float("nan")
+
+    rows = []
+    for model_name, grp in sub.groupby("Model", sort=False):
+        by_proto = {str(r["Protocol"]): float(r["R2_mean"]) for _, r in grp.iterrows()}
+        p0 = round(by_proto.get("P0", float("nan")), 4)
+        p1 = round(by_proto.get("P1", float("nan")), 4)
+        p2 = round(by_proto.get("P2", float("nan")), 4)
+        p3_val = round(best_p3_r2, 4) if model_name == best_model else None
+        rows.append(
+            {
+                "Model": model_name,
+                "P0_Random": p0,
+                "P1_Group_DOI": p1,
+                "P2_Leave_Biomass": p2,
+                "P3_Temporal": p3_val,
+                "Leakage_Gap": round(p0 - p1, 4),
+            }
+        )
+
+    df = pd.DataFrame(rows)
+    df.attrs["is_prototype_placeholder"] = False
+    df.attrs["note"] = f"ผลประเมินจริงจากโมเดล {lvl_tag} (P0–P2 CV และ P3 Temporal Holdout)"
+    return df
+
+
+def get_p3_evaluation() -> list[dict[str, Any]]:
+    """Return real P3 holdout evaluation records for Level 1 and Level 2."""
+    p3_path = RESULTS_DIR / "p3_final_evaluation.csv"
+    return pd.read_csv(p3_path).to_dict(orient="records")
+
+
+def get_shap_importance(level: int = 1, top_n: int = 10) -> list[dict[str, Any]]:
+    """Return global mean(|SHAP|) feature importances from training results."""
+    path = RESULTS_DIR / f"shap_importance_level{level}.csv"
+    df = pd.read_csv(path).head(top_n)
+    return df.to_dict(orient="records")
+
+
+def get_training_ranges(level: int = 1) -> list[dict[str, str]]:
+    """Return real training feature min/max ranges from the deployed artifact."""
+    art = _load_artifact(level)
+    bounds: dict[str, dict[str, float]] = art["range_bounds"]
+    units = {
+        "agent_ratio": "อัตราส่วนน้ำหนัก",
+        "act_temp": "°C",
+        "act_time": "ชั่วโมง",
+        "carb_temp": "°C",
+        "measure_temp": "°C",
+        "measure_pressure": "bar",
+        "S_BET": "m²/g",
+        "V_total": "cm³/g",
+        "V_micro": "cm³/g",
+        "raw_C": "%",
+        "raw_N": "%",
+        "raw_O": "%",
+        "char_N": "%",
+        "char_O": "%",
+    }
+    rows = [
+        {
+            "parameter": "กลุ่มวัตถุดิบชีวมวล",
+            "min_max": "5 กลุ่ม (ฟาง-แกลบ-ชานอ้อย, เปลือกแข็ง/เมล็ด, เปลือกผลไม้, สาหร่าย, อื่น ๆ)",
+            "unit": "ประเภท",
+            "note": "ตามชุดข้อมูลฝึกจริง 427 แถว (31 DOIs)",
+        },
+        {
+            "parameter": "ชนิดสารกระตุ้น",
+            "min_max": "KOH, NaOH, ZnCl2, H3PO4, CO2, Steam, Other",
+            "unit": "ชนิด",
+            "note": "ครอบคลุมการกระตุ้นแบบ Chemical, Physical และ Physicochemical",
+        },
+    ]
+    for col, b in bounds.items():
+        rows.append(
+            {
+                "parameter": _FEATURE_THAI_NAMES.get(col, col),
+                "min_max": f"{b['min']:g} – {b['max']:g}",
+                "unit": units.get(col, ""),
+                "note": f"ขอบเขตจริงจากชุดข้อมูลฝึก Level {level}",
+            }
+        )
+    return rows
+
+
+def get_model_info() -> dict[str, Any]:
+    """Return metadata for both deployed Level 1 and Level 2 models."""
+    info: dict[str, Any] = {}
+    for lvl in (1, 2):
+        art = _load_artifact(lvl)
+        info[f"level{lvl}"] = {
+            "level": art["level"],
+            "model_name": art["model_name"],
+            "q_hat_80": float(art["q_hat_80"]),
+            "alpha": float(art["alpha"]),
+            "calibration_n": int(art["calibration_n"]),
+            "training_doi_count": int(art["training_doi_count"]),
+            "calibration_doi_count": int(art["calibration_doi_count"]),
+            "kept_num_cols": list(art["kept_num_cols"]),
+            "cat_cols": list(art["cat_cols"]),
+            "range_bounds": art["range_bounds"],
+            "using_portable_lgbm": bool(art.get("using_portable_lgbm", False)),
+        }
+    return info

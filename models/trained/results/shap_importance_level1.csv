@@ -1,0 +1,23 @@
+feature,mean_abs_shap
+measure_pressure,0.9967006575039628
+measure_temp,0.4957620655046294
+activating_agent_KOH,0.23582521307713944
+act_time,0.12715627480949332
+act_temp,0.0755781997207834
+activating_agent_Other,0.052174944942321014
+agent_ratio,0.05169552539021173
+biomass_group_เปลือกแข็ง/เมล็ด,0.04317732874856113
+activation_method_Chemical,0.040619671438411574
+n_doping_มี,0.02252544837012203
+activating_agent_ZnCl2,0.017763488763105708
+biomass_group_เปลือกผลไม้,0.015111119937015718
+n_doping_ไม่มี,0.012304272374794057
+biomass_group_อื่น ๆ,0.00803664017430791
+activation_method_Physicochemical,0.0018514288916783622
+activation_method_Physical,0.0009184611924022588
+activating_agent_CO2,0.0009109645615318777
+biomass_group_ฟาง-แกลบ-ชานอ้อย,0.0
+biomass_group_สาหร่าย,0.0
+activating_agent_H3PO4,0.0
+activating_agent_NaOH,0.0
+activating_agent_Steam,0.0
