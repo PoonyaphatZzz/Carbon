@@ -282,7 +282,9 @@ def _load_artifact(level: int) -> dict[str, Any]:
     _register_pipeline_utils()
     path = LEVEL1_PATH if level == 1 else LEVEL2_PATH
     portable_path = LEVEL1_PORTABLE_PATH if level == 1 else LEVEL2_PORTABLE_PATH
-    if not path.exists() and not portable_path.exists():
+    if portable_path.exists():
+        return _load_portable_artifact(level)
+    if not path.exists():
         raise FileNotFoundError(f"Trained model artifact not found: {path}")
 
     using_portable_lgbm = False
