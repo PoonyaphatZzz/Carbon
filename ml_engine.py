@@ -30,6 +30,8 @@ DATA_DIR = TRAINED_DIR / "data_processed"
 LEVEL1_PATH = MODELS_DIR / "deployed_level1.joblib"
 LEVEL2_PATH = MODELS_DIR / "deployed_level2.joblib"
 LEVEL2_TREES_PATH = MODELS_DIR / "level2_lgbm_trees.json"
+LEVEL1_PORTABLE_PATH = MODELS_DIR / "level1_portable.json"
+LEVEL2_PORTABLE_PATH = MODELS_DIR / "level2_portable.json"
 
 BIOMASS_GROUPS: list[str] = [
     "กะลามะพร้าว (เปลือกแข็ง/เมล็ด)",
@@ -173,52 +175,159 @@ class _DummyLGBMRegressor:
     """Placeholder class used only to unpickle `prep` when liblightgbm cannot load."""
 
 
+class _PortableRFRegressor:
+    """Version-independent pure-NumPy RandomForest tree evaluator."""
+
+    def __init__(self, trees: list[dict], feature_importances: list[float] | None = None) -> None:
+        self.trees = trees
+        self.feature_importances_ = np.asarray(feature_importances or [], dtype=float)
+
+    @staticmethod
+    def _eval_tree(t: dict, row: np.ndarray) -> float:
+        left, right, feat, thresh, val = t["left"], t["right"], t["feature"], t["threshold"], t["value"]
+        node = 0
+        while left[node] != -1:
+            node = left[node] if float(row[feat[node]]) <= thresh[node] else right[node]
+        return float(val[node])
+
+    def predict(self, X: np.ndarray) -> np.ndarray:
+        arr = np.asarray(X, dtype=np.float32)
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        n_trees = len(self.trees)
+        return np.array([sum(self._eval_tree(t, row) for t in self.trees) / n_trees for row in arr], dtype=float)
+
+
+class _PortableImputerStub:
+    """Exposes kept_cols_, global_medians_, group_medians_ for SHAP/OOD helpers."""
+
+    def __init__(self, prep_cfg: dict[str, Any]) -> None:
+        self.kept_cols_ = list(prep_cfg["kept_cols"])
+        self.group_col = prep_cfg["group_col"]
+        self.global_medians_ = pd.Series(prep_cfg["global_medians"], dtype=float)
+        self.group_medians_ = pd.DataFrame.from_dict(prep_cfg["group_medians"], orient="index")
+
+
+class _PortablePrep:
+    """Version-independent ColumnTransformer replacement (num + cat OHE)."""
+
+    def __init__(self, prep_cfg: dict[str, Any]) -> None:
+        self.cfg = prep_cfg
+        imp = _PortableImputerStub(prep_cfg)
+        self.named_transformers_ = {"num": types.SimpleNamespace(named_steps={"imputer": imp})}
+        self._imp = imp
+        self._mean = np.asarray(prep_cfg["scaler_mean"], dtype=float)
+        self._scale = np.asarray(prep_cfg["scaler_scale"], dtype=float)
+
+    def transform(self, df: pd.DataFrame) -> np.ndarray:
+        num_raw = self._imp.kept_cols_
+        out_num = df[num_raw].astype(float).copy()
+        gcol = self._imp.group_col
+        if gcol in df.columns:
+            groups = df[gcol]
+            for col in num_raw:
+                mask = out_num[col].isna()
+                if mask.any():
+                    out_num.loc[mask, col] = groups[mask].map(
+                        lambda g: self._imp.group_medians_.loc[g, col]
+                        if g in self._imp.group_medians_.index and pd.notna(self._imp.group_medians_.loc[g, col])
+                        else self._imp.global_medians_[col]
+                    ).astype(float)
+        for col in num_raw:
+            if out_num[col].isna().any():
+                out_num[col] = out_num[col].fillna(float(self._imp.global_medians_[col]))
+        num_scaled = (out_num.to_numpy(dtype=float) - self._mean) / self._scale
+
+        ohe_parts: list[np.ndarray] = []
+        n_rows = len(df)
+        for col, fill, cats in zip(self.cfg["cat_cols"], self.cfg["cat_fill"], self.cfg["cat_categories"]):
+            vals = df[col].fillna(fill).astype(str).tolist()
+            mat = np.zeros((n_rows, len(cats)), dtype=float)
+            cat_idx = {c: j for j, c in enumerate(cats)}
+            for i, v in enumerate(vals):
+                j = cat_idx.get(v)
+                if j is not None:
+                    mat[i, j] = 1.0
+            ohe_parts.append(mat)
+        return np.hstack([num_scaled] + ohe_parts)
+
+
+def _load_portable_artifact(level: int) -> dict[str, Any]:
+    p_path = LEVEL1_PORTABLE_PATH if level == 1 else LEVEL2_PORTABLE_PATH
+    with open(p_path, encoding="utf-8") as f:
+        data = json.load(f)
+    prep = _PortablePrep(data["prep"])
+    if level == 1:
+        model: Any = _PortableRFRegressor(data["rf_trees"], data.get("feature_importances"))
+    else:
+        with open(LEVEL2_TREES_PATH, encoding="utf-8") as f:
+            tree_data = json.load(f)
+        model = _PortableLGBMRegressor(tree_data["trees"], tree_data.get("feature_importances"))
+    pipe = types.SimpleNamespace(named_steps={"prep": prep, "model": model})
+    return {
+        "level": data["level"],
+        "model_name": data["model_name"],
+        "pipeline": pipe,
+        "q_hat_80": data["q_hat_80"],
+        "range_bounds": data["range_bounds"],
+        "kept_num_cols": data["kept_num_cols"],
+        "cat_cols": data["cat_cols"],
+        "feature_names_out": data["feature_names_out"],
+        "using_portable_lgbm": True,
+    }
+
+
 @lru_cache(maxsize=2)
 def _load_artifact(level: int) -> dict[str, Any]:
     _register_pipeline_utils()
     path = LEVEL1_PATH if level == 1 else LEVEL2_PATH
-    if not path.exists():
+    portable_path = LEVEL1_PORTABLE_PATH if level == 1 else LEVEL2_PORTABLE_PATH
+    if not path.exists() and not portable_path.exists():
         raise FileNotFoundError(f"Trained model artifact not found: {path}")
 
     using_portable_lgbm = False
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        if level == 2:
-            try:
-                import lightgbm  # noqa: F401
-                art = joblib.load(path)
-            except (OSError, ImportError):
-                # Fallback when libomp.dylib is missing on macOS
-                if not LEVEL2_TREES_PATH.exists():
-                    raise
-                lgbm_mod = types.ModuleType("lightgbm")
-                lgbm_mod.__path__ = []
-                lgbm_sklearn = types.ModuleType("lightgbm.sklearn")
-                lgbm_sklearn.LGBMRegressor = _DummyLGBMRegressor
-                lgbm_basic = types.ModuleType("lightgbm.basic")
-                lgbm_basic.Booster = type("Booster", (), {})
-                lgbm_mod.sklearn = lgbm_sklearn
-                lgbm_mod.basic = lgbm_basic
-                sys.modules["lightgbm"] = lgbm_mod
-                sys.modules["lightgbm.sklearn"] = lgbm_sklearn
-                sys.modules["lightgbm.basic"] = lgbm_basic
+        try:
+            if level == 2:
                 try:
+                    import lightgbm  # noqa: F401
                     art = joblib.load(path)
-                finally:
-                    sys.modules.pop("lightgbm.basic", None)
-                    sys.modules.pop("lightgbm.sklearn", None)
-                    sys.modules.pop("lightgbm", None)
+                except (OSError, ImportError):
+                    if not LEVEL2_TREES_PATH.exists():
+                        raise
+                    lgbm_mod = types.ModuleType("lightgbm")
+                    lgbm_mod.__path__ = []
+                    lgbm_sklearn = types.ModuleType("lightgbm.sklearn")
+                    lgbm_sklearn.LGBMRegressor = _DummyLGBMRegressor
+                    lgbm_basic = types.ModuleType("lightgbm.basic")
+                    lgbm_basic.Booster = type("Booster", (), {})
+                    lgbm_mod.sklearn = lgbm_sklearn
+                    lgbm_mod.basic = lgbm_basic
+                    sys.modules["lightgbm"] = lgbm_mod
+                    sys.modules["lightgbm.sklearn"] = lgbm_sklearn
+                    sys.modules["lightgbm.basic"] = lgbm_basic
+                    try:
+                        art = joblib.load(path)
+                    finally:
+                        sys.modules.pop("lightgbm.basic", None)
+                        sys.modules.pop("lightgbm.sklearn", None)
+                        sys.modules.pop("lightgbm", None)
 
-                with open(LEVEL2_TREES_PATH, encoding="utf-8") as f:
-                    tree_data = json.load(f)
-                portable_model = _PortableLGBMRegressor(
-                    trees=tree_data["trees"],
-                    feature_importances=tree_data.get("feature_importances"),
-                )
-                art["pipeline"].steps[-1] = ("model", portable_model)
-                using_portable_lgbm = True
-        else:
-            art = joblib.load(path)
+                    with open(LEVEL2_TREES_PATH, encoding="utf-8") as f:
+                        tree_data = json.load(f)
+                    portable_model = _PortableLGBMRegressor(
+                        trees=tree_data["trees"],
+                        feature_importances=tree_data.get("feature_importances"),
+                    )
+                    art["pipeline"].steps[-1] = ("model", portable_model)
+                    using_portable_lgbm = True
+            else:
+                art = joblib.load(path)
+        except (OSError, ImportError, TypeError, AttributeError, ValueError, RuntimeError):
+            if portable_path.exists():
+                return _load_portable_artifact(level)
+            raise
 
     art["using_portable_lgbm"] = using_portable_lgbm
     return art
