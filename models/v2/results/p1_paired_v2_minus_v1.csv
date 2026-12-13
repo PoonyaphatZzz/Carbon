@@ -1,0 +1,5 @@
+Level,Model,dR2_mean,dR2_sd,seeds_v2_better
+1,LightGBM,0.0023,0.0068,4
+1,RF,0.0126,0.031,4
+2,LightGBM,0.024,0.0116,5
+2,RF,0.0046,0.0122,3

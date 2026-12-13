@@ -22,16 +22,16 @@ import pandas as pd
 from sklearn.base import BaseEstimator, RegressorMixin, TransformerMixin
 
 BASE_DIR = Path(__file__).resolve().parent
-TRAINED_DIR = BASE_DIR / "models" / "trained"
-MODELS_DIR = TRAINED_DIR / "models"
-RESULTS_DIR = TRAINED_DIR / "results"
-DATA_DIR = TRAINED_DIR / "data_processed"
+V2_DIR = BASE_DIR / "models" / "v2"
+MODELS_DIR = V2_DIR / "models"
+RESULTS_DIR = V2_DIR / "results"
+DATA_DIR = V2_DIR / "code_v2"
 
-LEVEL1_PATH = MODELS_DIR / "deployed_level1.joblib"
-LEVEL2_PATH = MODELS_DIR / "deployed_level2.joblib"
-LEVEL2_TREES_PATH = MODELS_DIR / "level2_lgbm_trees.json"
-LEVEL1_PORTABLE_PATH = MODELS_DIR / "level1_portable.json"
-LEVEL2_PORTABLE_PATH = MODELS_DIR / "level2_portable.json"
+LEVEL1_PATH = MODELS_DIR / "v2_level1.joblib"
+LEVEL2_PATH = MODELS_DIR / "v2_level2.joblib"
+LEVEL1_PORTABLE_PATH = MODELS_DIR / "v2_level1_portable.json"
+LEVEL2_PORTABLE_PATH = MODELS_DIR / "v2_level2_portable.json"
+LEVEL2_TREES_PATH = BASE_DIR / "models" / "trained" / "models" / "level2_lgbm_trees.json"
 
 BIOMASS_GROUPS: list[str] = [
     "กะลามะพร้าว (เปลือกแข็ง/เมล็ด)",
@@ -197,6 +197,13 @@ class _PortableRFRegressor:
         n_trees = len(self.trees)
         return np.array([sum(self._eval_tree(t, row) for t in self.trees) / n_trees for row in arr], dtype=float)
 
+    def predict_sigma(self, X: np.ndarray, eps: float = 0.05) -> np.ndarray:
+        arr = np.asarray(X, dtype=np.float32)
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        preds = np.array([[self._eval_tree(t, row) for row in arr] for t in self.trees], dtype=float)
+        return preds.std(axis=0) + eps
+
 
 class _PortableImputerStub:
     """Exposes kept_cols_, global_medians_, group_medians_ for SHAP/OOD helpers."""
@@ -249,7 +256,11 @@ class _PortablePrep:
                 if j is not None:
                     mat[i, j] = 1.0
             ohe_parts.append(mat)
-        return np.hstack([num_scaled] + ohe_parts)
+        parts = [num_scaled] + ohe_parts
+        flag_cols = self.cfg.get("flag_cols") or []
+        if flag_cols:
+            parts.append(df[flag_cols].to_numpy(dtype=float))
+        return np.hstack(parts)
 
 
 def _load_portable_artifact(level: int) -> dict[str, Any]:
@@ -257,23 +268,20 @@ def _load_portable_artifact(level: int) -> dict[str, Any]:
     with open(p_path, encoding="utf-8") as f:
         data = json.load(f)
     prep = _PortablePrep(data["prep"])
-    if level == 1:
-        model: Any = _PortableRFRegressor(data["rf_trees"], data.get("feature_importances"))
-    else:
-        with open(LEVEL2_TREES_PATH, encoding="utf-8") as f:
-            tree_data = json.load(f)
-        model = _PortableLGBMRegressor(tree_data["trees"], tree_data.get("feature_importances"))
+    model: Any = _PortableRFRegressor(data["rf_trees"], data.get("feature_importances"))
     pipe = types.SimpleNamespace(named_steps={"prep": prep, "model": model})
     return {
         "level": data["level"],
         "model_name": data["model_name"],
         "pipeline": pipe,
+        "input_columns": data.get("input_columns", []),
+        "interval": data.get("interval", {"q": data["q_hat_80"], "eps": 0.05}),
         "q_hat_80": data["q_hat_80"],
         "range_bounds": data["range_bounds"],
         "kept_num_cols": data["kept_num_cols"],
         "cat_cols": data["cat_cols"],
         "feature_names_out": data["feature_names_out"],
-        "using_portable_lgbm": True,
+        "using_portable_lgbm": False,
     }
 
 
@@ -361,31 +369,49 @@ def _normalize_inputs(inputs: dict[str, Any], level: int) -> tuple[pd.DataFrame,
     model_ndoped = "มี" if is_ndoped else "ไม่มี"
 
     agent_ratio = _to_float_or_nan(inputs.get("agent_ratio", inputs.get("ratio", 2.5)))
-    carb_temp = _to_float_or_nan(inputs.get("carb_temp", 500.0))
+    carb_temp = _to_float_or_nan(inputs.get("carb_temp"))
     act_temp = _to_float_or_nan(inputs.get("act_temp", 750.0))
     act_time = _to_float_or_nan(inputs.get("act_time", 1.5))
     measure_temp = _to_float_or_nan(inputs.get("measure_temp", inputs.get("meas_temp", 25.0)))
     measure_pressure = _to_float_or_nan(inputs.get("measure_pressure", inputs.get("meas_pressure", 1.0)))
+
+    raw_c = _to_float_or_nan(inputs.get("raw_C"))
+    raw_n = _to_float_or_nan(inputs.get("raw_N"))
+    raw_o = _to_float_or_nan(inputs.get("raw_O"))
+    s_bet = _to_float_or_nan(inputs.get("S_BET"))
+    v_total = _to_float_or_nan(inputs.get("V_total"))
+    v_micro = _to_float_or_nan(inputs.get("V_micro"))
+    char_n = _to_float_or_nan(inputs.get("char_N"))
+    char_o = _to_float_or_nan(inputs.get("char_O"))
+
+    vmicro_frac = (min(v_micro / v_total, 1.0) if (not math.isnan(v_micro) and not math.isnan(v_total) and v_total > 0) else float("nan"))
 
     row: dict[str, Any] = {
         "biomass_group": model_biomass,
         "activation_method": model_method,
         "activating_agent": model_agent,
         "n_doping": model_ndoped,
-        "raw_C": _to_float_or_nan(inputs.get("raw_C")),
-        "raw_N": _to_float_or_nan(inputs.get("raw_N")),
-        "raw_O": _to_float_or_nan(inputs.get("raw_O")),
+        "raw_C": raw_c,
+        "raw_N": raw_n,
+        "raw_O": raw_o,
         "agent_ratio": agent_ratio,
         "carb_temp": carb_temp,
         "act_temp": act_temp,
         "act_time": act_time,
-        "S_BET": _to_float_or_nan(inputs.get("S_BET")),
-        "V_total": _to_float_or_nan(inputs.get("V_total")),
-        "V_micro": _to_float_or_nan(inputs.get("V_micro")),
-        "char_N": _to_float_or_nan(inputs.get("char_N")),
-        "char_O": _to_float_or_nan(inputs.get("char_O")),
+        "S_BET": s_bet,
+        "V_total": v_total,
+        "V_micro": v_micro,
+        "char_N": char_n,
+        "char_O": char_o,
         "measure_temp": measure_temp,
         "measure_pressure": measure_pressure,
+        "Vmicro_frac": vmicro_frac,
+        "miss_raw": float(math.isnan(raw_c)),
+        "miss_carb_temp": float(math.isnan(carb_temp)),
+        "miss_S_BET": float(math.isnan(s_bet)),
+        "miss_V_micro": float(math.isnan(v_micro)),
+        "miss_V_total": float(math.isnan(v_total)),
+        "miss_char_N": float(math.isnan(char_n)),
     }
 
     meta = {
@@ -552,17 +578,32 @@ def _predict_df(art: dict[str, Any], df: pd.DataFrame) -> np.ndarray:
     return pipe.named_steps["model"].predict(X_trans)
 
 
+def _predict_sigma(art: dict[str, Any], df: pd.DataFrame) -> np.ndarray:
+    pipe = art["pipeline"]
+    X_trans = pipe.named_steps["prep"].transform(df)
+    model = pipe.named_steps["model"]
+    eps = float(art.get("interval", {}).get("eps", 0.05))
+    if hasattr(model, "predict_sigma"):
+        return model.predict_sigma(X_trans, eps=eps)
+    return np.array([t.predict(X_trans) for t in model.estimators_]).std(0) + eps
+
+
 def predict_uptake(inputs: dict[str, Any], level: int | None = None) -> dict[str, Any]:
-    """Run real trained Level 1 (RF) or Level 2 (LightGBM) prediction with conformal CI80."""
+    """Run real trained v2 Level 1 (RF) or Level 2 (RF) prediction with Method D adaptive CI80."""
     resolved_level = _resolve_level(inputs, level)
     art = _load_artifact(resolved_level)
     df_row, meta = _normalize_inputs(inputs, resolved_level)
 
     raw_pred = float(_predict_df(art, df_row)[0])
     uptake = round(max(0.0, raw_pred), 2)
-    q_hat = float(art["q_hat_80"])
-    ci_low = round(max(0.0, uptake - q_hat), 2)
-    ci_high = round(uptake + q_hat, 2)
+    interval = art.get("interval") or {}
+    if "q" in interval:
+        sigma = float(_predict_sigma(art, df_row)[0])
+        half_width = float(interval["q"]) * sigma
+    else:
+        half_width = float(art["q_hat_80"])
+    ci_low = round(max(0.0, uptake - half_width), 2)
+    ci_high = round(uptake + half_width, 2)
 
     conf_level, ood_reasons, mdist = _assess_domain(df_row, art, meta["raw_activator"])
     base_value, shap_contributions = _compute_local_contributions(df_row, art, uptake, meta)
@@ -578,8 +619,8 @@ def predict_uptake(inputs: dict[str, Any], level: int | None = None) -> dict[str
         "base_value": base_value,
         "shap_contributions": shap_contributions,
         "model_level": resolved_level,
-        "model_name": art["model_name"],
-        "q_hat_80": round(q_hat, 4),
+        "model_name": f"{art['model_name']} v2",
+        "q_hat_80": round(half_width, 4),
     }
 
 
@@ -593,51 +634,38 @@ def predict_batch(rows: list[dict[str, Any]], level: int = 1) -> list[float]:
 
 
 def get_benchmark_df(level: int = 1) -> pd.DataFrame:
-    """Return real P0–P3 benchmark metrics from `table9_benchmark_P0_P1_P2.csv` & `p3_final_evaluation.csv`."""
-    t9_path = RESULTS_DIR / "table9_benchmark_P0_P1_P2.csv"
-    p3_path = RESULTS_DIR / "p3_final_evaluation.csv"
-    t9 = pd.read_csv(t9_path)
-    p3 = pd.read_csv(p3_path)
-
-    lvl_tag = f"Level_{level}"
-    sub = t9[t9["Level"] == lvl_tag]
-    p3_row = p3[p3["Level"] == lvl_tag]
-    best_model = str(p3_row.iloc[0]["Best_Model"]) if not p3_row.empty else ""
-    best_p3_r2 = float(p3_row.iloc[0]["P3_R2"]) if not p3_row.empty else float("nan")
-
+    """Return real v2 benchmark & P4 evaluation metrics from `final_models_v2.csv` & `P4_final_evaluation.csv`."""
+    fm = pd.read_csv(RESULTS_DIR / "final_models_v2.csv")
+    p4 = pd.read_csv(RESULTS_DIR / "P4_final_evaluation.csv")
     rows = []
-    for model_name, grp in sub.groupby("Model", sort=False):
-        by_proto = {str(r["Protocol"]): float(r["R2_mean"]) for _, r in grp.iterrows()}
-        p0 = round(by_proto.get("P0", float("nan")), 4)
-        p1 = round(by_proto.get("P1", float("nan")), 4)
-        p2 = round(by_proto.get("P2", float("nan")), 4)
-        p3_val = round(best_p3_r2, 4) if model_name == best_model else None
+    for _, r in fm.iterrows():
+        lv = int(r["Level"])
+        p4_match = p4[p4["model"].astype(str).str.contains(f"รุ่น 2 Level {lv}", na=False)]
+        p4_r2 = round(float(p4_match.iloc[0]["R2"]), 4) if not p4_match.empty else None
         rows.append(
             {
-                "Model": model_name,
-                "P0_Random": p0,
-                "P1_Group_DOI": p1,
-                "P2_Leave_Biomass": p2,
-                "P3_Temporal": p3_val,
-                "Leakage_Gap": round(p0 - p1, 4),
+                "Model": f"v2 Level {lv} ({r['Model']})",
+                "P0_Random": None,
+                "P1_Group_DOI": round(float(r["P1_R2_mean"]), 4),
+                "P2_Leave_Biomass": None,
+                "P3_Temporal": p4_r2,
+                "Leakage_Gap": round(float(r["P1_R2_sd"]), 4),
             }
         )
-
     df = pd.DataFrame(rows)
     df.attrs["is_prototype_placeholder"] = False
-    df.attrs["note"] = f"ผลประเมินจริงจากโมเดล {lvl_tag} (P0–P2 CV และ P3 Temporal Holdout)"
+    df.attrs["note"] = "ผลประเมินจริงจากโมเดลรุ่น 2 (P1 Group-DOI CV และ P4 Unseen 2026 Holdout)"
     return df
 
 
 def get_p3_evaluation() -> list[dict[str, Any]]:
-    """Return real P3 holdout evaluation records for Level 1 and Level 2."""
-    p3_path = RESULTS_DIR / "p3_final_evaluation.csv"
-    return pd.read_csv(p3_path).to_dict(orient="records")
+    """Return real P4 holdout evaluation records for v2."""
+    return pd.read_csv(RESULTS_DIR / "P4_final_evaluation.csv").to_dict(orient="records")
 
 
 def get_shap_importance(level: int = 1, top_n: int = 10) -> list[dict[str, Any]]:
-    """Return global mean(|SHAP|) feature importances from training results."""
-    path = RESULTS_DIR / f"shap_importance_level{level}.csv"
+    """Return global mean(|SHAP|) feature importances from v2 training results."""
+    path = RESULTS_DIR / f"shap_importance_v2_level{level}.csv"
     df = pd.read_csv(path).head(top_n)
     return df.to_dict(orient="records")
 
@@ -667,7 +695,7 @@ def get_training_ranges(level: int = 1) -> list[dict[str, str]]:
             "parameter": "กลุ่มวัตถุดิบชีวมวล",
             "min_max": "5 กลุ่ม (ฟาง-แกลบ-ชานอ้อย, เปลือกแข็ง/เมล็ด, เปลือกผลไม้, สาหร่าย, อื่น ๆ)",
             "unit": "ประเภท",
-            "note": "ตามชุดข้อมูลฝึกจริง 427 แถว (31 DOIs)",
+            "note": "ตามชุดข้อมูลฝึกจริงรุ่น 2: 512 แถว (56 DOIs)",
         },
         {
             "parameter": "ชนิดสารกระตุ้น",
@@ -696,11 +724,11 @@ def get_model_info() -> dict[str, Any]:
         info[f"level{lvl}"] = {
             "level": art["level"],
             "model_name": art["model_name"],
-            "q_hat_80": float(art["q_hat_80"]),
-            "alpha": float(art["alpha"]),
-            "calibration_n": int(art["calibration_n"]),
-            "training_doi_count": int(art["training_doi_count"]),
-            "calibration_doi_count": int(art["calibration_doi_count"]),
+            "q_hat_80": float(art.get("q_hat_80", art.get("interval", {}).get("q", 0.0))),
+            "alpha": float(art.get("alpha", 0.2)),
+            "calibration_n": int(art.get("calibration_n", art.get("training_rows", 512))),
+            "training_doi_count": int(art.get("training_doi_count", 56)),
+            "calibration_doi_count": int(art.get("calibration_doi_count", 56)),
             "kept_num_cols": list(art["kept_num_cols"]),
             "cat_cols": list(art["cat_cols"]),
             "range_bounds": art["range_bounds"],

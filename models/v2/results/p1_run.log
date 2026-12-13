@@ -1,0 +1,20 @@
+ข้อมูล: 56 เปเปอร์, 512 แถว · N_TRIALS=25
+[Parallel(n_jobs=8)]: Using backend LokyBackend with 8 concurrent workers.
+[Parallel(n_jobs=8)]: Done   2 tasks      | elapsed:  1.5min
+[Parallel(n_jobs=8)]: Done  34 out of  40 | elapsed:  5.5min remaining:   58.5s
+[Parallel(n_jobs=8)]: Done  40 out of  40 | elapsed:  6.3min finished
+ Level    Model Features  R2_mean  R2_sd  RMSE_mean  MAE_mean  MAE_sd
+     1 LightGBM       v1   0.3615 0.0367     1.2158    0.9494  0.0219
+     1 LightGBM       v2   0.3637 0.0399     1.2075    0.9411  0.0162
+     1       RF       v1   0.3993 0.0366     1.1800    0.9030  0.0405
+     1       RF       v2   0.4119 0.0340     1.1667    0.8911  0.0322
+     2 LightGBM       v1   0.6207 0.0261     0.9324    0.7226  0.0195
+     2 LightGBM       v2   0.6447 0.0261     0.9052    0.7002  0.0313
+     2       RF       v1   0.6431 0.0329     0.9029    0.7051  0.0350
+     2       RF       v2   0.6477 0.0352     0.8982    0.7075  0.0314
+ Level    Model  dR2_mean  dR2_sd  seeds_v2_better
+     1 LightGBM    0.0023  0.0068                4
+     1       RF    0.0126  0.0310                4
+     2 LightGBM    0.0240  0.0116                5
+     2       RF    0.0046  0.0122                3
+เวลา 6.3 นาที
