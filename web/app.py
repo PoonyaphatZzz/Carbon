@@ -984,7 +984,13 @@ table.ed-table td.num {{
     border: 1px solid var(--leaf) !important;
     border-radius: 5px !important;
     font-weight: 500 !important;
-    padding: 0.5rem 1rem !important;
+    padding: 0.55rem 0.75rem !important;
+    min-height: 44px !important;
+    width: 100% !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    text-align: center !important;
 }}
 [data-testid="stDownloadButton"] button:hover {{
     background: var(--leaf-deep) !important;
@@ -992,6 +998,9 @@ table.ed-table td.num {{
 }}
 [data-testid="stDownloadButton"] button p {{
     color: #FFFFFF !important;
+    text-align: center !important;
+    margin: 0 auto !important;
+    white-space: nowrap !important;
 }}
 
 /* Pure-CSS Interactive Tooltips */
@@ -1683,10 +1692,10 @@ def _render_researcher_predict_tab() -> None:
                 ]
             ],
         )
-        dl1, dl2 = st.columns(2, gap="small")
+        dl1, dl2 = st.columns(2, gap="medium")
         with dl1:
             st.download_button(
-                label="ดาวน์โหลดสรุปผลการคัดกรอง (.html สำหรับสั่งพิมพ์ PDF)",
+                label="ดาวน์โหลดรายงาน (.html)",
                 data=report_html.encode("utf-8"),
                 file_name=f"co2_screening_{inputs['meas_temp']}C.html",
                 mime="text/html",
@@ -1696,7 +1705,7 @@ def _render_researcher_predict_tab() -> None:
             )
         with dl2:
             st.download_button(
-                label="ดาวน์โหลดตารางผลลัพธ์การทำนาย (.csv)",
+                label="ดาวน์โหลดตารางผล (.csv)",
                 data=pred_csv_bytes,
                 file_name=f"co2_prediction_{inputs['meas_temp']}C.csv",
                 mime="text/csv",
