@@ -281,7 +281,7 @@ def _format_engine_result(res: dict[str, Any]) -> dict[str, Any]:
         {
             "label": str(item.get("feature", "")),
             "impact": float(item.get("impact", 0.0)),
-            "reason": str(item.get("reason", "")),
+            "reason": str(item.get("reason") or item.get("sentence", "")),
         }
         for item in res.get("shap_contributions", [])
     ]
@@ -403,8 +403,16 @@ def _candidate_grid(
             }
         )
 
+    # Rank by reliability first (high=0, medium=1, low=2, ood=3), then lower CI bound / predicted uptake
+    tier_rank = {"high": 0, "medium": 1, "low": 2, "ood": 3}
     candidates.sort(
-        key=lambda c: (c["pred"]["uptake_mmol_g"], -c["act_temp"], -c["ratio"]),
+        key=lambda c: (
+            -tier_rank.get(c["pred"]["status_tier"], 2),
+            c["pred"]["ci80_low"],
+            c["pred"]["uptake_mmol_g"],
+            -c["act_temp"],
+            -c["ratio"],
+        ),
         reverse=True,
     )
     return candidates
@@ -522,12 +530,16 @@ def get_researcher_top5(
         level=level,
         extra_inputs=extra_inputs,
     )
+    # Pick diverse formulas: skip duplicate (activator, rounded uptake) unless needed to reach 5
     selected: list[dict] = []
-
     seen_acts: set[str] = set()
+    seen_scores: set[tuple] = set()
+
     for cand in pool:
-        if cand["activator"] not in seen_acts:
+        score_sig = (cand["activator"], cand["pred"]["uptake_mmol_g"])
+        if cand["activator"] not in seen_acts and score_sig not in seen_scores:
             seen_acts.add(cand["activator"])
+            seen_scores.add(score_sig)
             selected.append(cand)
             if len(selected) >= min(3, len(activators) or 2):
                 break
@@ -537,6 +549,9 @@ def get_researcher_top5(
             break
         if cand in selected:
             continue
+        score_sig = (cand["activator"], cand["pred"]["uptake_mmol_g"])
+        if score_sig in seen_scores:
+            continue
         if not any(
             s["activator"] == cand["activator"]
             and s["n_doped"] == cand["n_doped"]
@@ -544,19 +559,34 @@ def get_researcher_top5(
             and abs(s["ratio"] - cand["ratio"]) < 0.5
             for s in selected
         ):
+            seen_scores.add(score_sig)
             selected.append(cand)
 
     for cand in pool:
         if len(selected) == 5:
             break
-        if cand not in selected:
+        if cand not in selected and (cand["activator"], cand["pred"]["uptake_mmol_g"]) not in seen_scores:
+            seen_scores.add((cand["activator"], cand["pred"]["uptake_mmol_g"]))
             selected.append(cand)
 
+    tier_rank = {"high": 0, "medium": 1, "low": 2, "ood": 3}
     selected.sort(
-        key=lambda c: (c["pred"]["uptake_mmol_g"], -c["act_temp"], -c["ratio"]),
+        key=lambda c: (
+            -tier_rank.get(c["pred"]["status_tier"], 2),
+            c["pred"]["ci80_low"],
+            c["pred"]["uptake_mmol_g"],
+            -c["act_temp"],
+            -c["ratio"],
+        ),
         reverse=True,
     )
 
+    tier_labels = {
+        "high": "ความเชื่อมั่นสูง",
+        "medium": "ควรระวัง (ตัวอย่างจำกัด)",
+        "low": "แนวโน้มเบื้องต้น (Level 1)",
+        "ood": "นอกขอบเขตข้อมูล",
+    }
     rows: list[dict] = []
     for idx, cand in enumerate(selected[:5], start=1):
         pred = cand["pred"]
@@ -580,7 +610,7 @@ def get_researcher_top5(
                 "uptake_mg_g": pred["uptake_mg_g"],
                 "ci80_low": pred["ci80_low"],
                 "ci80_high": pred["ci80_high"],
-                "confidence": "ความเชื่อมั่นสูง" if pred["status_tier"] == "high" else "ความเชื่อมั่นปานกลาง",
+                "confidence": tier_labels.get(pred["status_tier"], "แนวโน้มเบื้องต้น"),
                 "model_level": pred["model_level"],
                 "model_name": pred["model_name"],
                 "reason": f"{act_reason} ที่อุณหภูมิ {cand['act_temp']} °C (ไม่เกินเพดาน {max_temp} °C) {n_text}",

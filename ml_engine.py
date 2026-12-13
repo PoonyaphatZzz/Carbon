@@ -75,7 +75,7 @@ _BIOMASS_TO_MODEL: dict[str, str] = {
 
 _ACTIVATOR_TO_MODEL: dict[str, tuple[str, str]] = {
     "KOH": ("KOH", "Chemical"),
-    "K2CO3": ("Other", "Chemical"),
+    "K2CO3": ("K2CO3", "Chemical"),
     "ZnCl2": ("ZnCl2", "Chemical"),
     "H3PO4": ("H3PO4", "Chemical"),
     "NaOH": ("NaOH", "Chemical"),
@@ -86,8 +86,9 @@ _ACTIVATOR_TO_MODEL: dict[str, tuple[str, str]] = {
 }
 
 _STATUS_LABELS: dict[str, str] = {
-    "high": "ความเชื่อมั่นสูง (อยู่ในขอบเขตข้อมูลฝึก)",
-    "medium": "ความเชื่อมั่นปานกลาง (ข้อมูลใกล้ขอบเขต)",
+    "high": "ความเชื่อมั่นสูง (อยู่ในขอบเขตข้อมูลฝึกและมีผลแล็บ)",
+    "medium": "ควรระวัง (ข้อมูลใกล้ขอบเขตหรือตัวอย่างฝึกจำกัด)",
+    "low": "ความน่าเชื่อถือต่ำ — ผลเป็นแค่แนวโน้ม (ยังไม่มีผลแล็บ BET/รูพรุน)",
     "ood": "นอกขอบเขตข้อมูลฝึก (ควรระวังค่าทำนาย)",
 }
 
@@ -424,15 +425,23 @@ def _normalize_inputs(inputs: dict[str, Any], level: int) -> tuple[pd.DataFrame,
 
 
 def _resolve_level(inputs: dict[str, Any], level: int | None) -> int:
-    if level in (1, 2):
-        return int(level)
-    if inputs.get("level") in (1, 2):
-        return int(inputs["level"])
-    for col in LEVEL2_EXTRA_COLS:
+    has_pore = False
+    for col in ("S_BET", "V_micro", "V_total"):
         val = inputs.get(col)
         if val is not None and val != "" and not (isinstance(val, float) and math.isnan(val)):
-            return 2
-    return 1
+            try:
+                if float(val) > 0:
+                    has_pore = True
+                    break
+            except (TypeError, ValueError):
+                pass
+    if level == 2 and has_pore:
+        return 2
+    if inputs.get("level") == 2 and has_pore:
+        return 2
+    if level == 1:
+        return 1
+    return 2 if has_pore else 1
 
 
 def _assess_domain(
@@ -442,6 +451,7 @@ def _assess_domain(
 ) -> tuple[str, list[str], float]:
     bounds: dict[str, dict[str, float]] = art["range_bounds"]
     kept_cols: list[str] = art["kept_num_cols"]
+    level = int(art.get("level", 1))
     ood_reasons: list[str] = []
     med_reasons: list[str] = []
 
@@ -478,12 +488,20 @@ def _assess_domain(
     if not math.isnan(carb_t) and not math.isnan(act_t) and carb_t >= act_t:
         ood_reasons.append("อุณหภูมิคาร์บอไนซ์สูงกว่าหรือเท่ากับอุณหภูมิกระตุ้น ซึ่งเป็นสภาวะที่ผิดปกติในการสังเคราะห์")
 
-    if raw_activator == "K2CO3":
-        med_reasons.append("สารกระตุ้น K2CO3 ถูกจัดเข้ากลุ่ม 'Other' ในชุดข้อมูลฝึกที่ใช้งานจริง")
+    if level == 2:
+        s_bet = float(df_row.iloc[0]["S_BET"])
+        if not math.isnan(s_bet) and s_bet < 150:
+            ood_reasons.append("พื้นที่ผิว S_BET ต่ำกว่า 150 m²/g (ข้อมูลฝึกมีน้อย ความคลาดเคลื่อนสูง)")
+
+    if raw_activator in ("K2CO3", "H3PO4", "NaOH", "Steam"):
+        med_reasons.append(f"สารกระตุ้น {raw_activator} มีจำนวนตัวอย่างในชุดข้อมูลฝึกจำกัด (< 15 แถว)")
 
     dist = round(math.sqrt(z_sq / max(count, 1)) * 1.4, 2)
     if ood_reasons:
         return "ood", ood_reasons, max(dist, 3.6)
+    if level == 1:
+        l1_reasons = ["ใช้โมเดล Level 1 (ไม่มีผลแล็บ BET/รูพรุน) ความแม่นยำต่ำ (P4 R² = 0.24) ควรใช้ดูแนวโน้มเท่านั้น"] + med_reasons
+        return "low", l1_reasons, min(dist, 2.35)
     if med_reasons or dist >= 2.45:
         if not med_reasons:
             med_reasons.append("สภาวะการสังเคราะห์รวมอยู่ใกล้ขอบการกระจายตัวของชุดข้อมูลฝึก")
@@ -534,8 +552,8 @@ def _compute_local_contributions(
             ("char_N", "%"),
         ]:
             v = df_row.iloc[0][c]
-            val_str = f"{v:g} {unit}" if pd.notna(v) else "ค่ามัธยฐานกลุ่ม"
-            cols_to_explain.append((c, val_str))
+            if pd.notna(v):
+                cols_to_explain.append((c, f"{v:g} {unit}"))
 
     raw_effects: list[tuple[str, str, float]] = []
     for col, val_str in cols_to_explain:

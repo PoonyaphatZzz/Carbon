@@ -43,6 +43,12 @@ STATUS_PALETTE = {
         "border": "#E3D6B4",
         "note_color": "#6E5828",
     },
+    "low": {
+        "color": "#B45309",
+        "bg": "#FFFBEB",
+        "border": "#FDE68A",
+        "note_color": "#92400E",
+    },
     "ood": {
         "color": "#9E2A2B",
         "bg": "#FDF2F2",
@@ -1446,14 +1452,14 @@ def _render_researcher_predict_tab() -> None:
 
             st.markdown("<div class='step-header'>3. สภาวะการเผาและวัดผล</div>", unsafe_allow_html=True)
             st.slider(
-                "อัตราส่วนสารกระตุ้นต่อถ่าน (โดยน้ำหนัก)",
+                "อัตราส่วนสารกระตุ้นต่อชีวมวล (โดยน้ำหนัก)",
                 min_value=0.5,
                 max_value=4.5,
                 step=0.1,
                 format="%.1f",
                 key="res_ratio",
                 on_change=_on_researcher_input_change,
-                help="อัตราส่วนน้ำหนักสารกระตุ้นต่อถ่านตั้งต้น (เช่น 2.5 คือสารกระตุ้น 2.5 ส่วนต่อถ่าน 1 ส่วน) หากสูงเกินไปอาจกัดกร่อนผนังรูพรุน",
+                help="อัตราส่วนน้ำหนักสารกระตุ้นต่อชีวมวลตั้งต้น (เช่น 2.5 คือสารกระตุ้น 2.5 ส่วนต่อชีวมวล 1 ส่วน) หากสูงเกินไปอาจกัดกร่อนผนังรูพรุน",
             )
             st.slider(
                 "อุณหภูมิคาร์บอไนซ์ (°C)",
@@ -1499,23 +1505,22 @@ def _render_researcher_predict_tab() -> None:
                 "มีผลวัดแล็บ (BET / รูพรุน / ธาตุ) เพื่อเพิ่มความแม่นยำ",
                 value=False,
                 key="res_has_lab_data",
-                help="หากกรอกค่าพื้นที่ผิว S_BET, ปริมาตรรูพรุน หรือธาตุ ระบบจะคำนวณด้วยโมเดลละเอียดให้อัตโนมัติ (เว้น 0 เพื่อใช้ค่าเฉลี่ยของกลุ่ม)",
+                help="หากกรอกค่าพื้นที่ผิว S_BET, ปริมาตรรูพรุน V_micro หรือ V_total อย่างน้อย 1 ค่า ระบบจะสลับเป็นโมเดล Level 2 ให้อัตโนมัติ (ช่องที่เว้นว่างจะใช้ค่ามัธยฐานของกลุ่ม)",
             )
-            selected_level = 2 if has_lab_data else 1
             level2_inputs: dict[str, float] = {}
-            if selected_level == 2:
-                with st.expander("คุณสมบัติรูพรุนและองค์ประกอบธาตุ (เว้น 0 เพื่อใช้ค่าเฉลี่ยกลุ่ม)", expanded=True):
+            if has_lab_data:
+                with st.expander("คุณสมบัติรูพรุนและองค์ประกอบธาตุ (เว้นว่างเพื่อใช้ค่ามัธยฐานของกลุ่ม)", expanded=True):
                     l2a, l2b = st.columns(2, gap="small")
                     with l2a:
-                        s_bet = st.number_input("พื้นที่ผิว S_BET (m²/g)", min_value=0.0, max_value=4000.0, value=0.0, step=50.0, key="res_s_bet")
-                        v_total = st.number_input("ปริมาตรรูพรุนรวม V_total (cm³/g)", min_value=0.0, max_value=4.0, value=0.0, step=0.05, key="res_v_total")
-                        v_micro = st.number_input("ปริมาตรไมโครพอร์ V_micro (cm³/g)", min_value=0.0, max_value=2.0, value=0.0, step=0.05, key="res_v_micro")
-                        char_n = st.number_input("ไนโตรเจนในถ่าน char_N (%)", min_value=0.0, max_value=15.0, value=0.0, step=0.1, key="res_char_n")
+                        s_bet = st.number_input("พื้นที่ผิว S_BET (m²/g)", min_value=0.0, max_value=4000.0, value=None, placeholder="ไม่ทราบ (ค่ามัธยฐานกลุ่ม)", step=50.0, key="res_s_bet")
+                        v_total = st.number_input("ปริมาตรรูพรุนรวม V_total (cm³/g)", min_value=0.0, max_value=4.0, value=None, placeholder="ไม่ทราบ (ค่ามัธยฐานกลุ่ม)", step=0.05, key="res_v_total")
+                        v_micro = st.number_input("ปริมาตรไมโครพอร์ V_micro (cm³/g)", min_value=0.0, max_value=2.0, value=None, placeholder="ไม่ทราบ (ค่ามัธยฐานกลุ่ม)", step=0.05, key="res_v_micro")
+                        char_n = st.number_input("ไนโตรเจนในถ่าน char_N (%)", min_value=0.0, max_value=15.0, value=None, placeholder="ไม่ทราบ (ค่ามัธยฐานกลุ่ม)", step=0.1, key="res_char_n")
                     with l2b:
-                        char_o = st.number_input("ออกซิเจนในถ่าน char_O (%)", min_value=0.0, max_value=60.0, value=0.0, step=0.5, key="res_char_o")
-                        raw_c = st.number_input("คาร์บอนตั้งต้น raw_C (%)", min_value=0.0, max_value=80.0, value=0.0, step=0.5, key="res_raw_c")
-                        raw_n = st.number_input("ไนโตรเจนตั้งต้น raw_N (%)", min_value=0.0, max_value=10.0, value=0.0, step=0.1, key="res_raw_n")
-                        raw_o = st.number_input("ออกซิเจนตั้งต้น raw_O (%)", min_value=0.0, max_value=80.0, value=0.0, step=0.5, key="res_raw_o")
+                        char_o = st.number_input("ออกซิเจนในถ่าน char_O (%)", min_value=0.0, max_value=60.0, value=None, placeholder="ไม่ทราบ (ค่ามัธยฐานกลุ่ม)", step=0.5, key="res_char_o")
+                        raw_c = st.number_input("คาร์บอนตั้งต้น raw_C (%)", min_value=0.0, max_value=80.0, value=None, placeholder="ไม่ทราบ (ค่ามัธยฐานกลุ่ม)", step=0.5, key="res_raw_c")
+                        raw_n = st.number_input("ไนโตรเจนตั้งต้น raw_N (%)", min_value=0.0, max_value=10.0, value=None, placeholder="ไม่ทราบ (ค่ามัธยฐานกลุ่ม)", step=0.1, key="res_raw_n")
+                        raw_o = st.number_input("ออกซิเจนตั้งต้น raw_O (%)", min_value=0.0, max_value=80.0, value=None, placeholder="ไม่ทราบ (ค่ามัธยฐานกลุ่ม)", step=0.5, key="res_raw_o")
                     for key_name, val in (
                         ("S_BET", s_bet),
                         ("V_total", v_total),
@@ -1526,8 +1531,11 @@ def _render_researcher_predict_tab() -> None:
                         ("raw_N", raw_n),
                         ("raw_O", raw_o),
                     ):
-                        if val > 0:
+                        if val is not None and val > 0:
                             level2_inputs[key_name] = float(val)
+                    if not any(level2_inputs.get(k) for k in ("S_BET", "V_micro", "V_total")):
+                        st.caption("ยังไม่ได้กรอกค่า S_BET, V_micro หรือ V_total — ระบบยังคงใช้ Level 1 จนกว่าจะกรอกอย่างน้อย 1 ค่า")
+            selected_level = 2 if (has_lab_data and any(level2_inputs.get(k) for k in ("S_BET", "V_micro", "V_total"))) else 1
 
     inputs = {
         "crop_name": st.session_state["res_crop"],
@@ -1557,8 +1565,8 @@ def _render_researcher_predict_tab() -> None:
             "หน่วยมิลลิโมลต่อกรัม หมายถึงปริมาณโมเลกุล CO2 ที่ถ่านกัมมันต์ 1 กรัมจับได้ (1 mmol/g ≈ 44.01 mg CO2/g)",
         )
         ci_tip = _tooltip_html(
-            "ช่วงความเชื่อมั่น 80% (Conformal Interval)",
-            "ช่วงค่าที่คาดว่าผลการทดลองจริงจะตกอยู่ในช่วงนี้ด้วยความมั่นใจ 80% คำนวณจากวิธี Conformal Prediction เพื่อแสดงความไม่แน่นอนของคำทำนาย",
+            "ช่วงทำนาย 80% (Prediction Interval)",
+            "ช่วงค่าที่คาดว่าผลการทดลองจริงจะตกอยู่ในช่วงนี้ด้วยวิธี Conformal Prediction เพื่อแสดงความไม่แน่นอนของคำทำนาย (เมื่อทดสอบกับบทความใหม่ปี 2026 ช่วงนี้ครอบคลุมค่าจริงได้ราว 52–55%)",
             align="left",
         )
         st.markdown(
@@ -1607,6 +1615,9 @@ def _render_researcher_predict_tab() -> None:
             f"<span class='conf-dist'>{ood_tip}</span>"
             "</div>"
             f"{reasons_block}"
+            "</div>"
+            "<div style='font-size:0.78rem; color:#4A5D52; margin:-0.25rem 0 0.75rem 0.1rem;'>"
+            "ทดสอบกับบทความใหม่ปี 2026 (P4): R² = 0.53, MAE = 1.04 mmol/g (มีผลแล็บ) · R² = 0.24, MAE = 1.35 mmol/g (ไม่มีผลแล็บ) — ใช้คัดกรองก่อนทดลอง ไม่ใช่แทนการวัดจริง"
             "</div>",
             unsafe_allow_html=True,
         )
@@ -1633,11 +1644,12 @@ def _render_researcher_predict_tab() -> None:
                 f"<div class='shap-imp' style='color:{imp_color};'>{imp:+.2f}</div>"
                 "</div>"
             )
-            bullet_rows.append(f"<li>{html.escape(item['reason'])}</li>")
+            if item.get("reason"):
+                bullet_rows.append(f"<li>{html.escape(item['reason'])}</li>")
 
         shap_tip = _tooltip_html(
             "การอธิบายผลรายตัวแปร (SHAP)",
-            "SHAP แสดงให้เห็นว่าตัวแปรแต่ละตัวดันค่าทำนายขึ้น (แท่งสีเขียว) หรือดึงค่าลง (แท่งสีทองหม่น) กี่ mmol/g เมื่อเทียบกับค่าเฉลี่ยของชุดข้อมูล",
+            "SHAP แสดงให้เห็นว่าตัวแปรแต่ละตัวดันค่าทำนายขึ้น (แท่งสีเขียว) หรือดึงค่าลง (แท่งสีทองหม่น) กี่ mmol/g เมื่อเทียบกับค่ามัธยฐานของกลุ่ม",
             align="left",
         )
         st.markdown(
@@ -1711,7 +1723,7 @@ def _render_researcher_predict_tab() -> None:
                 mime="text/csv",
                 key="pred_download_csv",
                 use_container_width=True,
-                help="ดาวน์โหลดค่าตัวแปรตั้งต้น ค่าทำนาย ช่วงความเชื่อมั่น และคะแนน SHAP เป็นไฟล์ CSV (รองรับภาษาไทยใน Excel)",
+                help="ดาวน์โหลดค่าตัวแปรตั้งต้น ค่าทำนาย ช่วงทำนาย 80% และคะแนน SHAP เป็นไฟล์ CSV (รองรับภาษาไทยใน Excel)",
             )
 
 
@@ -1774,11 +1786,23 @@ def _render_researcher_recommend_tab() -> None:
         return
 
     st.markdown(
-        f"<div style='font-size:0.98rem; font-weight:600; color:#16211B; margin:0.5rem 0 0.6rem 0;'>"
+        f"<div style='font-size:0.98rem; font-weight:600; color:#16211B; margin:0.5rem 0 0.35rem 0;'>"
         f"5 สภาวะการผลิตที่เหมาะสมที่สุดสำหรับ {html.escape(rec_crop)} (ไม่เกิน {rec_max_temp} °C, วัดที่ {rec_meas_temp} °C)"
         "</div>",
         unsafe_allow_html=True,
     )
+    if len(top5) >= 2:
+        spread = float(top5[0]["uptake_mmol_g"]) - float(top5[-1]["uptake_mmol_g"])
+        half_width = max((float(r["ci80_high"]) - float(r["ci80_low"])) / 2.0 for r in top5)
+        spread_note = (
+            f"หมายเหตุ: อันดับ 1 ({top5[0]['uptake_mmol_g']:.2f}) กับอันดับ 5 ({top5[-1]['uptake_mmol_g']:.2f}) "
+            f"ต่างกัน {spread:.2f} mmol/g ซึ่งน้อยกว่าความกว้างครึ่งช่วงทำนาย (±{half_width:.2f} mmol/g) · "
+            if spread < half_width
+            else ""
+        )
+        st.caption(
+            f"{spread_note}โหมดแนะนำใช้ Level 1 (ไม่มีผลแล็บ · P4 R² = 0.24) เรียงสูตรที่น่าเชื่อถือขึ้นก่อน — ใช้คัดกรองก่อนทดลอง ไม่ใช่แทนการวัดจริง"
+        )
 
     rows_html: list[str] = []
     for r in top5:
@@ -1809,7 +1833,7 @@ def _render_researcher_recommend_tab() -> None:
         "<th class='num'>เวลา</th>"
         "<th>ไนโตรเจน</th>"
         "<th class='num'>ค่าทำนาย (mmol/g)</th>"
-        "<th class='num'>ช่วง 80% CI</th>"
+        "<th class='num'>ช่วงทำนาย 80%</th>"
         "<th>ความเชื่อมั่น</th>"
         "</tr></thead>"
         f"<tbody>{''.join(rows_html)}</tbody>"
@@ -1862,7 +1886,7 @@ def _render_researcher_recommend_tab() -> None:
         mime="text/csv",
         key="rec_download_csv",
         use_container_width=True,
-        help="ดาวน์โหลดตาราง 5 สภาวะการผลิตที่เหมาะสมที่สุดพร้อมช่วงความเชื่อมั่นและเหตุผลเชิงกลไกเป็นไฟล์ CSV",
+        help="ดาวน์โหลดตาราง 5 สภาวะการผลิตที่เหมาะสมที่สุดพร้อมช่วงทำนาย 80% และเหตุผลเชิงกลไกเป็นไฟล์ CSV",
     )
 
     for r in top5:
