@@ -15,14 +15,17 @@ from pathlib import Path
 import streamlit as st
 
 import ml_engine
+import pdf_report
 import ui_data
 
 _DEP_MTIMES = (
     Path(ml_engine.__file__).stat().st_mtime_ns,
+    Path(pdf_report.__file__).stat().st_mtime_ns,
     Path(ui_data.__file__).stat().st_mtime_ns,
 )
 if getattr(ui_data, "_LOADED_MTIMES", None) != _DEP_MTIMES:
     importlib.reload(ml_engine)
+    importlib.reload(pdf_report)
     importlib.reload(ui_data)
     ui_data._LOADED_MTIMES = _DEP_MTIMES
 
@@ -1390,97 +1393,6 @@ def _on_researcher_input_change() -> None:
         st.session_state["res_preset"] = CUSTOM_PRESET_LABEL
 
 
-def _build_printable_html(inputs: dict, res: dict) -> str:
-    pal = STATUS_PALETTE.get(res["status_tier"], STATUS_PALETTE["high"])
-    timestamp_str = datetime.now().strftime("%Y-%m-%d %H:%M")
-
-    ood_block = ""
-    if res["ood_reasons"]:
-        li = "".join(f"<li>{html.escape(r)}</li>" for r in res["ood_reasons"])
-        ood_block = f"<ul>{li}</ul>"
-
-    shap_items = [
-        item for item in res["shap_items"]
-        if abs(round(float(item["impact"]), 2)) > 0
-    ]
-    shap_rows = "".join(
-        "<tr>"
-        f"<td>{html.escape(item['label'])}</td>"
-        f"<td class='num'>{item['impact']:+.2f}</td>"
-        f"<td>{html.escape(item['reason'])}</td>"
-        "</tr>"
-        for item in shap_items
-    )
-    n_txt = "เติมไนโตรเจน (เช่น ยูเรีย)" if inputs["n_doped"] else "ไม่เติมไนโตรเจน"
-
-    return f"""<!DOCTYPE html>
-<html lang="th">
-<head>
-<meta charset="utf-8">
-<title>รายงานคัดกรองการดูดซับ CO2</title>
-<style>
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap');
-body {{ font-family: 'IBM Plex Sans Thai', sans-serif; color: #16211B; background: #FFFFFF; max-width: 820px; margin: 24px auto; padding: 0 20px; line-height: 1.55; font-size: 14px; }}
-h1 {{ font-size: 20px; margin: 0 0 4px 0; }}
-h2 {{ font-size: 15px; margin: 18px 0 8px 0; color: #1F4D36; border-bottom: 1px solid #DCDFD8; padding-bottom: 4px; }}
-.meta {{ font-size: 13px; color: #55615A; margin-bottom: 14px; }}
-.print-bar {{ margin-bottom: 16px; padding: 10px 12px; background: #F7F6F1; border: 1px solid #DCDFD8; border-radius: 4px; display: flex; justify-content: space-between; align-items: center; }}
-.print-btn {{ background: #1F4D36; color: #FFFFFF; border: none; padding: 6px 14px; border-radius: 4px; font-family: inherit; font-size: 13px; cursor: pointer; }}
-.grid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }}
-.box {{ border: 1px solid #DCDFD8; border-radius: 4px; padding: 12px 14px; }}
-.big {{ font-family: 'IBM Plex Mono', monospace; font-size: 24px; font-weight: 600; }}
-.status {{ background: {pal['bg']}; border: 1px solid {pal['border']}; border-left: 4px solid {pal['color']}; padding: 10px 12px; border-radius: 4px; margin: 10px 0; }}
-table {{ width: 100%; border-collapse: collapse; font-size: 13px; }}
-th, td {{ border: 1px solid #DCDFD8; padding: 6px 8px; text-align: left; vertical-align: top; }}
-th {{ background: #F7F6F1; font-weight: 600; }}
-td.num, th.num {{ font-family: 'IBM Plex Mono', monospace; text-align: right; }}
-@media print {{ .print-bar {{ display: none; }} body {{ margin: 0; padding: 0; max-width: none; }} }}
-</style>
-</head>
-<body>
-<div class="print-bar">
-  <span>เอกสารสรุปผลการคัดกรอง (โมเดล Level {res.get('model_level', 1)} · {html.escape(str(res.get('model_name', 'RF')))})</span>
-  <button class="print-btn" onclick="window.print()">สั่งพิมพ์ / บันทึกเป็น PDF</button>
-</div>
-<h1>ใบสรุปผลการคัดกรองความสามารถในการดูดซับ CO2 ของถ่านกัมมันต์</h1>
-<div class="meta">ระบบคัดกรองถ่านกัมมันต์จากชีวมวลเกษตร | วันที่บันทึก: {html.escape(timestamp_str)} น.</div>
-<div class="grid">
-  <div class="box">
-    <div>ค่าทำนายการดูดซับ CO2 (1 bar, {inputs['meas_temp']} °C)</div>
-    <div class="big">{res['uptake_mmol_g']:.2f} mmol/g</div>
-    <div>เทียบเท่า {res['uptake_mg_g']:.1f} mg CO2 / g ถ่านกัมมันต์</div>
-  </div>
-  <div class="box">
-    <div>ช่วงทำนาย 80% (Prediction Interval)</div>
-    <div class="big">{res['ci80_low']:.2f} – {res['ci80_high']:.2f} mmol/g</div>
-    <div>ค่าฐานอ้างอิงชุดข้อมูล (Base value): {res['base_value']:.2f} mmol/g</div>
-  </div>
-</div>
-<div class="status">
-  <strong style="color:{pal['color']};">{html.escape(res['status_label'])}</strong> (Mahalanobis: {res['mahalanobis_dist']:.2f})
-  {ood_block}
-</div>
-<h2>1. สภาวะสังเคราะห์และการวัดผล</h2>
-<table>
-  <tr><th>ตัวแปร</th><th>ค่าที่กำหนด</th></tr>
-  <tr><td>ชีวมวลตั้งต้น</td><td>{html.escape(inputs['crop_name'])}</td></tr>
-  <tr><td>สารกระตุ้น</td><td>{html.escape(inputs['activator'])}</td></tr>
-  <tr><td>การเติมไนโตรเจน</td><td>{html.escape(n_txt)}</td></tr>
-  <tr><td>อัตราส่วนสารกระตุ้นต่อชีวมวล</td><td>{"ไม่ใช้สารเคมี (0.0)" if _is_gas_activator(inputs['activator']) else f"{inputs['ratio']:.1f} : 1"}</td></tr>
-  <tr><td>อุณหภูมิคาร์บอไนซ์</td><td>{inputs['carb_temp']} °C</td></tr>
-  <tr><td>อุณหภูมิกระตุ้น</td><td>{inputs['act_temp']} °C</td></tr>
-  <tr><td>เวลากระตุ้น</td><td>{inputs['act_time']:.1f} ชั่วโมง</td></tr>
-  <tr><td>อุณหภูมิวัดการดูดซับ</td><td>{inputs['meas_temp']} °C</td></tr>
-</table>
-<h2>2. เหตุผลประกอบการทำนายรายตัวแปร (SHAP)</h2>
-<table>
-  <tr><th>ตัวแปรและสภาวะ</th><th class="num">ผลกระทบ (mmol/g)</th><th>คำอธิบายเชิงกลไก</th></tr>
-  {shap_rows}
-</table>
-</body>
-</html>"""
-
-
 def _render_researcher_predict_tab() -> None:
     _init_researcher_state()
     crop_names = [c["name"] for c in ui_data.FARMER_CROPS]
@@ -1752,7 +1664,7 @@ def _render_researcher_predict_tab() -> None:
             unsafe_allow_html=True,
         )
 
-        report_html = _build_printable_html(inputs, res)
+        pred_pdf_bytes = pdf_report.build_predict_pdf(inputs, res)
         pred_csv_bytes = _rows_to_csv_bytes(
             headers=[
                 "ชีวมวล",
@@ -1796,13 +1708,13 @@ def _render_researcher_predict_tab() -> None:
         dl1, dl2 = st.columns(2, gap="medium")
         with dl1:
             st.download_button(
-                label="ดาวน์โหลดรายงาน (.html)",
-                data=report_html.encode("utf-8"),
-                file_name=f"co2_screening_{inputs['meas_temp']}C.html",
-                mime="text/html",
-                key="pred_download_html",
+                label="ดาวน์โหลดรายงาน (.pdf)",
+                data=pred_pdf_bytes,
+                file_name="co2_screening_report.pdf",
+                mime="application/pdf",
+                key="pred_download_pdf",
                 use_container_width=True,
-                help="ดาวน์โหลดรายงานฉบับเต็มรูปแบบหน้าเว็บสำหรับเปิดสั่งพิมพ์หรือบันทึกเป็น PDF",
+                help="ดาวน์โหลดรายงานสรุปผลการคัดกรองฉบับสมบูรณ์เป็นไฟล์ PDF",
             )
         with dl2:
             st.download_button(
@@ -1983,15 +1895,28 @@ def _render_researcher_recommend_tab() -> None:
             for r in top5
         ],
     )
-    st.download_button(
-        label="ดาวน์โหลดรายการ 5 สภาวะแนะนำ (.csv)",
-        data=rec_csv_bytes,
-        file_name=f"co2_top5_recommendations_{rec_meas_temp}C.csv",
-        mime="text/csv",
-        key="rec_download_csv",
-        use_container_width=True,
-        help="ดาวน์โหลดตาราง 5 สภาวะการผลิตที่เหมาะสมที่สุดพร้อมช่วงทำนาย 80% และเหตุผลเชิงกลไกเป็นไฟล์ CSV",
-    )
+    rec_pdf_bytes = pdf_report.build_recommend_pdf(rec_crop, rec_max_temp, rec_meas_temp, top5)
+    dl1, dl2 = st.columns(2, gap="medium")
+    with dl1:
+        st.download_button(
+            label="ดาวน์โหลดรายงาน 5 สภาวะแนะนำ (.pdf)",
+            data=rec_pdf_bytes,
+            file_name=f"co2_top5_recommendations_{rec_meas_temp}C.pdf",
+            mime="application/pdf",
+            key="rec_download_pdf",
+            use_container_width=True,
+            help="ดาวน์โหลดรายงาน 5 สภาวะการผลิตที่เหมาะสมที่สุดพร้อมช่วงทำนาย 80% และเหตุผลเชิงกลไกเป็นไฟล์ PDF",
+        )
+    with dl2:
+        st.download_button(
+            label="ดาวน์โหลดตาราง 5 สภาวะแนะนำ (.csv)",
+            data=rec_csv_bytes,
+            file_name=f"co2_top5_recommendations_{rec_meas_temp}C.csv",
+            mime="text/csv",
+            key="rec_download_csv",
+            use_container_width=True,
+            help="ดาวน์โหลดตาราง 5 สภาวะการผลิตที่เหมาะสมที่สุดพร้อมช่วงทำนาย 80% และเหตุผลเชิงกลไกเป็นไฟล์ CSV",
+        )
 
     for r in top5:
         label = (
