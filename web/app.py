@@ -8,12 +8,23 @@ import base64
 import csv
 from datetime import datetime
 import html
+import importlib
 import io
 from pathlib import Path
 
 import streamlit as st
 
+import ml_engine
 import ui_data
+
+_DEP_MTIMES = (
+    Path(ml_engine.__file__).stat().st_mtime_ns,
+    Path(ui_data.__file__).stat().st_mtime_ns,
+)
+if getattr(ui_data, "_LOADED_MTIMES", None) != _DEP_MTIMES:
+    importlib.reload(ml_engine)
+    importlib.reload(ui_data)
+    ui_data._LOADED_MTIMES = _DEP_MTIMES
 
 APP_DIR = Path(__file__).resolve().parent
 ASSETS_DIR = APP_DIR / "assets"
