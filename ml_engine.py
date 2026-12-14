@@ -545,7 +545,6 @@ def _compute_local_contributions(
         ("biomass_group", meta["raw_biomass"].split(" ")[0]),
         ("n_doping", "เติมไนโตรเจน" if meta["is_ndoped"] else "ไม่เติมไนโตรเจน"),
         ("measure_temp", f"{df_row.iloc[0]['measure_temp']:.0f} °C"),
-        ("measure_pressure", f"{df_row.iloc[0]['measure_pressure']:.2f} bar"),
         ("act_time", f"{df_row.iloc[0]['act_time']:.1f} ชม."),
     ]
     if meta["level"] == 2:
@@ -573,14 +572,9 @@ def _compute_local_contributions(
         p_without = float(_predict_df(art, perturbed)[0])
         raw_effects.append((col, val_str, pred - p_without))
 
-    # Rescale so base_pred + sum(impacts) == pred
-    total_raw = sum(e[2] for e in raw_effects)
-    diff = pred - base_pred
-    scale = (diff / total_raw) if abs(total_raw) > 1e-6 else 0.0
-
     contributions: list[dict[str, Any]] = []
     for col, val_str, eff in raw_effects:
-        imp_val = round(eff * scale, 2) if scale != 0.0 else round(eff, 2)
+        imp_val = round(eff, 2)
         if abs(imp_val) == 0:
             continue
         thai_feat = _FEATURE_THAI_NAMES.get(col, col)

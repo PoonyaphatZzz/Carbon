@@ -531,7 +531,7 @@ def get_researcher_top5(
 ) -> list[dict]:
     """Return top-5 diverse synthesis conditions scored by the real trained model."""
     crop = _resolve_crop(crop_name)
-    pool = _candidate_grid(
+    raw_pool = _candidate_grid(
         crop,
         max_temp,
         activators,
@@ -539,6 +539,32 @@ def get_researcher_top5(
         level=level,
         extra_inputs=extra_inputs,
     )
+    # Collapse recipes with identical predictions and synthesis parameters into one row
+    merged_groups: dict[tuple, list[dict]] = {}
+    for cand in raw_pool:
+        pred = cand["pred"]
+        key = (
+            pred["uptake_mmol_g"],
+            pred["ci80_low"],
+            pred["ci80_high"],
+            cand["ratio"],
+            cand["act_temp"],
+            cand["act_time"],
+            cand["n_doped"],
+        )
+        merged_groups.setdefault(key, []).append(cand)
+
+    pool: list[dict] = []
+    for group in merged_groups.values():
+        first = dict(group[0])
+        acts: list[str] = []
+        for item in group:
+            if item["activator"] not in acts:
+                acts.append(item["activator"])
+        if len(acts) > 1:
+            first["activator"] = " / ".join(acts)
+            first["_merged_activators"] = acts
+        pool.append(first)
     # Pick diverse formulas: cap recipes per activator (1 when >=5 activators available, else 2)
     selected: list[dict] = []
     act_counts: dict[str, int] = {}
@@ -610,12 +636,22 @@ def get_researcher_top5(
     for idx, cand in enumerate(selected[:5], start=1):
         pred = cand["pred"]
         act = cand["activator"]
+        merged_acts = cand.get("_merged_activators", [])
         act_reason = _ACT_REASONS.get(act, "ช่วยพัฒนาโครงสร้างรูพรุนสำหรับดักจับ CO2")
         n_text = (
             "ร่วมกับการเติมไนโตรเจนเพื่อเพิ่มจุดจับ CO2 เชิงเคมี"
             if cand["n_doped"]
             else "เน้นโครงสร้างรูพรุนไมโครพอร์บริสุทธิ์โดยไม่เติมไนโตรเจน"
         )
+        ci_half_width = (pred["ci80_high"] - pred["ci80_low"]) / 2.0
+        confidence = (
+            "ช่วงกว้าง ควรระวัง"
+            if ci_half_width > 2.98
+            else tier_labels.get(pred["status_tier"], "แนวโน้มเบื้องต้น")
+        )
+        reason = f"{act_reason} ที่อุณหภูมิ {cand['act_temp']} °C (ไม่เกินเพดาน {max_temp} °C) {n_text}"
+        if len(merged_acts) > 1:
+            reason += " — ข้อมูลน้อย โมเดลแยกความต่างไม่ได้"
         rows.append(
             {
                 "rank": idx,
@@ -629,10 +665,10 @@ def get_researcher_top5(
                 "uptake_mg_g": pred["uptake_mg_g"],
                 "ci80_low": pred["ci80_low"],
                 "ci80_high": pred["ci80_high"],
-                "confidence": tier_labels.get(pred["status_tier"], "แนวโน้มเบื้องต้น"),
+                "confidence": confidence,
                 "model_level": pred["model_level"],
                 "model_name": pred["model_name"],
-                "reason": f"{act_reason} ที่อุณหภูมิ {cand['act_temp']} °C (ไม่เกินเพดาน {max_temp} °C) {n_text}",
+                "reason": reason,
             }
         )
     return rows

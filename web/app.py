@@ -1,5 +1,5 @@
 """ระบบคัดกรองถ่านกัมมันต์จากชีวมวลเกษตรเพื่อดักจับคาร์บอนไดออกไซด์
-ขับเคลื่อนด้วยโมเดล ML จริง Level 1 (Random Forest) และ Level 2 (LightGBM)
+ขับเคลื่อนด้วยโมเดล ML จริง Level 1 (Random Forest) และ Level 2 (Random Forest)
 """
 
 from __future__ import annotations
@@ -1453,7 +1453,7 @@ td.num, th.num {{ font-family: 'IBM Plex Mono', monospace; text-align: right; }}
   <div class="box">
     <div>ช่วงทำนาย 80% (Prediction Interval)</div>
     <div class="big">{res['ci80_low']:.2f} – {res['ci80_high']:.2f} mmol/g</div>
-    <div>ค่าฐานเฉลี่ยชุดข้อมูล (Base value): {res['base_value']:.2f} mmol/g</div>
+    <div>ค่าฐานอ้างอิงชุดข้อมูล (Base value): {res['base_value']:.2f} mmol/g</div>
   </div>
 </div>
 <div class="status">
@@ -1744,7 +1744,7 @@ def _render_researcher_predict_tab() -> None:
         st.markdown(
             "<div class='shap-panel'>"
             f"<div class='shap-title'>{shap_tip}</div>"
-            f"<div class='shap-sub'>เทียบจากค่าฐานเฉลี่ย <span class='mono-inline'>{res['base_value']:.2f} mmol/g</span> "
+            f"<div class='shap-sub'>เทียบจากค่าฐานอ้างอิง <span class='mono-inline'>{res['base_value']:.2f} mmol/g</span> "
             "(สีเขียวทางขวาเพิ่มค่าการดูดซับ สีทองหม่นทางซ้ายลดค่าการดูดซับ)</div>"
             f"{''.join(bar_rows)}"
             f"<ul class='shap-bullets'>{''.join(bullet_rows)}</ul>"
@@ -1870,13 +1870,14 @@ def _render_researcher_recommend_tab() -> None:
         st.warning("กรุณาเลือกสารกระตุ้นอย่างน้อย 1 ชนิด เพื่อจัดอันดับ 5 สภาวะที่เหมาะสมที่สุด")
         return
 
-    top5 = ui_data.get_researcher_top5(
-        crop_name=rec_crop,
-        max_temp=int(rec_max_temp),
-        activators=list(rec_acts),
-        meas_temp=int(rec_meas_temp),
-        level=int(rec_level),
-    )
+    with st.spinner("กำลังคำนวณ 5 สภาวะที่เหมาะสมที่สุด…"):
+        top5 = ui_data.get_researcher_top5(
+            crop_name=rec_crop,
+            max_temp=int(rec_max_temp),
+            activators=list(rec_acts),
+            meas_temp=int(rec_meas_temp),
+            level=int(rec_level),
+        )
 
     if not top5:
         st.info("ไม่พบสภาวะในขอบเขตข้อมูลฝึกภายใต้ข้อจำกัดนี้ ลองเพิ่มอุณหภูมิสูงสุดของเตาเผาหรือเลือกสารกระตุ้นเพิ่มเติม")
@@ -1906,6 +1907,11 @@ def _render_researcher_recommend_tab() -> None:
         row_cls = " class='row-highlight'" if r["rank"] == 1 else ""
         n_txt = "เติม" if r["n_doped"] else "ไม่เติม"
         row_half_width = (float(r["ci80_high"]) - float(r["ci80_low"])) / 2.0
+        conf_html = (
+            f"<span style='color:#B45309; font-weight:600;'>{html.escape(r['confidence'])}</span>"
+            if r["confidence"] == "ช่วงกว้าง ควรระวัง"
+            else html.escape(r["confidence"])
+        )
         rows_html.append(
             f"<tr{row_cls}>"
             f"<td class='num'>{r['rank']}</td>"
@@ -1916,7 +1922,7 @@ def _render_researcher_recommend_tab() -> None:
             f"<td>{n_txt}</td>"
             f"<td class='num'><strong>{r['uptake_mmol_g']:.2f}</strong></td>"
             f"<td class='num'>{r['ci80_low']:.2f}–{r['ci80_high']:.2f} (±{row_half_width:.2f})</td>"
-            f"<td>{html.escape(r['confidence'])}</td>"
+            f"<td>{conf_html}</td>"
             "</tr>"
         )
 
@@ -2007,7 +2013,7 @@ def _render_benchmark_tab() -> None:
 
     st.markdown(
         "<div style='font-size:1.02rem; font-weight:600; color:#16211B; margin:0.2rem 0 0.6rem 0;'>"
-        "สรุปผลโมเดลที่ฝึกจริง (Level 1: Random Forest · Level 2: LightGBM)"
+        "สรุปผลโมเดลที่ฝึกจริง (Level 1: Random Forest · Level 2: Random Forest)"
         "</div>",
         unsafe_allow_html=True,
     )
@@ -2015,7 +2021,7 @@ def _render_benchmark_tab() -> None:
     c1, c2 = st.columns(2, gap="medium")
     for col, lv_key, title in (
         (c1, "level1", "Level 1 · Random Forest (Synthesis-Only)"),
-        (c2, "level2", "Level 2 · LightGBM (Synthesis + Pore/Char)"),
+        (c2, "level2", "Level 2 · Random Forest (Synthesis + Pore/Char)"),
     ):
         meta = info.get(lv_key, {})
         with col:
@@ -2063,7 +2069,7 @@ def _render_benchmark_tab() -> None:
     bench_level = st.radio(
         "เลือกระดับข้อมูลสำหรับตาราง Benchmark, SHAP และขอบเขตข้อมูลฝึก",
         options=[1, 2],
-        format_func=lambda lv: f"Level {lv} ({'Random Forest' if lv == 1 else 'LightGBM'})",
+        format_func=lambda lv: f"Level {lv} (Random Forest)",
         horizontal=True,
         key="bench_level_radio",
     )
