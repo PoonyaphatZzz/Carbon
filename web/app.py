@@ -11,8 +11,15 @@ import html
 import importlib
 import io
 from pathlib import Path
+import sys
 
 import streamlit as st
+
+_WEB_DIR = Path(__file__).resolve().parent
+_ROOT_DIR = _WEB_DIR.parent
+for _p in (str(_WEB_DIR), str(_ROOT_DIR)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 import ml_engine
 import pdf_report
