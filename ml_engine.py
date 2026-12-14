@@ -82,6 +82,7 @@ _ACTIVATOR_TO_MODEL: dict[str, tuple[str, str]] = {
     "CO2 (กายภาพ)": ("CO2", "Physical"),
     "CO2": ("CO2", "Physical"),
     "Steam": ("Steam", "Physical"),
+    "Steam (กายภาพ)": ("Steam", "Physical"),
     "Other": ("Other", "Chemical"),
 }
 
@@ -359,7 +360,7 @@ def _normalize_inputs(inputs: dict[str, Any], level: int) -> tuple[pd.DataFrame,
 
     raw_activator = str(inputs.get("activating_agent") or inputs.get("activator") or "KOH")
     default_agent, default_method = _ACTIVATOR_TO_MODEL.get(raw_activator, ("Other", "Chemical"))
-    model_agent = str(inputs.get("activating_agent") or default_agent)
+    model_agent = default_agent
     model_method = str(inputs.get("activation_method") or default_method)
 
     raw_ndoped = inputs.get("n_doping", inputs.get("n_doped", False))
@@ -369,7 +370,8 @@ def _normalize_inputs(inputs: dict[str, Any], level: int) -> tuple[pd.DataFrame,
         is_ndoped = bool(raw_ndoped)
     model_ndoped = "มี" if is_ndoped else "ไม่มี"
 
-    agent_ratio = _to_float_or_nan(inputs.get("agent_ratio", inputs.get("ratio", 2.5)))
+    default_ratio = 0.0 if model_method == "Physical" else 2.5
+    agent_ratio = _to_float_or_nan(inputs.get("agent_ratio", inputs.get("ratio", default_ratio)))
     carb_temp = _to_float_or_nan(inputs.get("carb_temp"))
     act_temp = _to_float_or_nan(inputs.get("act_temp", 750.0))
     act_time = _to_float_or_nan(inputs.get("act_time", 1.5))
@@ -476,7 +478,11 @@ def _assess_domain(
             ood_reasons.append(
                 f"{thai_name} ({val:g}) อยู่นอกช่วงข้อมูลฝึก ({lo:g}–{hi:g})"
             )
-        elif col not in ("measure_temp", "measure_pressure") and (
+        elif col not in ("measure_temp", "measure_pressure") and not (
+            col == "agent_ratio"
+            and val == 0.0
+            and _ACTIVATOR_TO_MODEL.get(raw_activator, ("", ""))[1] == "Physical"
+        ) and (
             (val - lo) < 0.03 * span or (hi - val) < 0.03 * span
         ):
             med_reasons.append(
@@ -575,8 +581,10 @@ def _compute_local_contributions(
     contributions: list[dict[str, Any]] = []
     for col, val_str, eff in raw_effects:
         imp_val = round(eff * scale, 2) if scale != 0.0 else round(eff, 2)
+        if abs(imp_val) == 0:
+            continue
         thai_feat = _FEATURE_THAI_NAMES.get(col, col)
-        direction = "เพิ่มค่าทำนาย" if imp_val >= 0 else "ลดค่าทำนาย"
+        direction = "เพิ่มค่าทำนาย" if imp_val > 0 else "ลดค่าทำนาย"
         contributions.append(
             {
                 "feature": thai_feat,

@@ -1261,6 +1261,68 @@ def _render_crop_note_box(crop_name: str) -> None:
     )
 
 
+_PREDICT_WIDGET_KEYS = (
+    "res_preset",
+    "res_crop",
+    "res_activator",
+    "res_ratio",
+    "res_carb_temp",
+    "res_act_temp",
+    "res_act_time",
+    "res_n_doped",
+    "res_meas_temp",
+    "res_has_lab_data",
+    "res_s_bet",
+    "res_v_total",
+    "res_v_micro",
+    "res_char_n",
+    "res_char_o",
+    "res_raw_c",
+    "res_raw_n",
+    "res_raw_o",
+)
+_RECOMMEND_WIDGET_KEYS = (
+    "res_rec_crop",
+    "res_rec_acts",
+    "res_rec_max_temp",
+    "res_rec_meas_temp",
+)
+
+
+def _is_gas_activator(activator: str) -> bool:
+    act = str(activator or "").strip()
+    return act in {"CO2", "Steam"} or act.startswith("CO2")
+
+
+def _filter_shap_items(shap_items: list[dict]) -> list[dict]:
+    filtered: list[dict] = []
+    for item in shap_items:
+        imp = float(item.get("impact", 0.0))
+        if abs(round(imp, 2)) == 0:
+            continue
+        reason = str(item.get("reason", ""))
+        if imp < 0 and "เพิ่มค่าทำนาย" in reason:
+            reason = reason.replace("เพิ่มค่าทำนาย", "ลดค่าทำนาย")
+        filtered.append({**item, "impact": imp, "reason": reason})
+    return filtered
+
+
+def _restore_widget_state(backup_key: str, keys: tuple[str, ...]) -> None:
+    backup = st.session_state.get(backup_key)
+    if not isinstance(backup, dict):
+        return
+    for key in keys:
+        if key not in st.session_state and key in backup:
+            st.session_state[key] = backup[key]
+
+
+def _backup_widget_state(backup_key: str, keys: tuple[str, ...]) -> None:
+    backup = st.session_state.setdefault(backup_key, {})
+    for key in keys:
+        if key in st.session_state:
+            backup[key] = st.session_state[key]
+
+
 def _apply_researcher_preset(preset_name: str) -> None:
     cfg = ui_data.RESEARCHER_PRESETS.get(preset_name)
     if not cfg:
@@ -1276,15 +1338,20 @@ def _apply_researcher_preset(preset_name: str) -> None:
 
 
 def _init_researcher_state() -> None:
-    if st.session_state.get("res_initialized"):
-        return
-    default_preset = next(
-        (name for name, cfg in ui_data.RESEARCHER_PRESETS.items() if cfg),
-        CUSTOM_PRESET_LABEL,
-    )
-    st.session_state["res_preset"] = default_preset
-    _apply_researcher_preset(default_preset)
-    st.session_state["res_initialized"] = True
+    if not st.session_state.get("res_initialized"):
+        default_preset = next(
+            (name for name, cfg in ui_data.RESEARCHER_PRESETS.items() if cfg),
+            CUSTOM_PRESET_LABEL,
+        )
+        st.session_state["res_preset"] = default_preset
+        _apply_researcher_preset(default_preset)
+        st.session_state["res_initialized"] = True
+    else:
+        _restore_widget_state("_predict_state_backup", _PREDICT_WIDGET_KEYS)
+
+    if st.session_state.get("res_activator") not in ui_data.ACTIVATOR_LIST:
+        fallback_act = "CO2" if "CO2" in ui_data.ACTIVATOR_LIST else ui_data.ACTIVATOR_LIST[0]
+        st.session_state["res_activator"] = fallback_act
 
 
 def _on_researcher_preset_change() -> None:
@@ -1321,13 +1388,17 @@ def _build_printable_html(inputs: dict, res: dict) -> str:
         li = "".join(f"<li>{html.escape(r)}</li>" for r in res["ood_reasons"])
         ood_block = f"<ul>{li}</ul>"
 
+    shap_items = [
+        item for item in res["shap_items"]
+        if abs(round(float(item["impact"]), 2)) > 0
+    ]
     shap_rows = "".join(
         "<tr>"
         f"<td>{html.escape(item['label'])}</td>"
         f"<td class='num'>{item['impact']:+.2f}</td>"
         f"<td>{html.escape(item['reason'])}</td>"
         "</tr>"
-        for item in res["shap_items"]
+        for item in shap_items
     )
     n_txt = "เติมไนโตรเจน (เช่น ยูเรีย)" if inputs["n_doped"] else "ไม่เติมไนโตรเจน"
 
@@ -1384,7 +1455,7 @@ td.num, th.num {{ font-family: 'IBM Plex Mono', monospace; text-align: right; }}
   <tr><td>ชีวมวลตั้งต้น</td><td>{html.escape(inputs['crop_name'])}</td></tr>
   <tr><td>สารกระตุ้น</td><td>{html.escape(inputs['activator'])}</td></tr>
   <tr><td>การเติมไนโตรเจน</td><td>{html.escape(n_txt)}</td></tr>
-  <tr><td>อัตราส่วนสารกระตุ้นต่อชีวมวล</td><td>{inputs['ratio']:.1f} : 1</td></tr>
+  <tr><td>อัตราส่วนสารกระตุ้นต่อชีวมวล</td><td>{"ไม่ใช้สารเคมี (0.0)" if _is_gas_activator(inputs['activator']) else f"{inputs['ratio']:.1f} : 1"}</td></tr>
   <tr><td>อุณหภูมิคาร์บอไนซ์</td><td>{inputs['carb_temp']} °C</td></tr>
   <tr><td>อุณหภูมิกระตุ้น</td><td>{inputs['act_temp']} °C</td></tr>
   <tr><td>เวลากระตุ้น</td><td>{inputs['act_time']:.1f} ชั่วโมง</td></tr>
@@ -1434,6 +1505,7 @@ def _render_researcher_predict_tab() -> None:
                 help="เลือกชนิดวัตถุดิบชีวมวลตั้งต้น ความแข็งของเนื้อไม้และปริมาณซิลิกามีผลต่อการเกิดรูพรุน",
             )
             _render_crop_note_box(st.session_state["res_crop"])
+            st.caption("ชนิดชีวมวลมีผลน้อย ผลหลักมาจากสภาวะการกระตุ้นและรูพรุน")
 
             st.markdown("<div class='step-header'>2. สารกระตุ้นและการเติมไนโตรเจน</div>", unsafe_allow_html=True)
             st.selectbox(
@@ -1441,7 +1513,7 @@ def _render_researcher_predict_tab() -> None:
                 options=ui_data.ACTIVATOR_LIST,
                 key="res_activator",
                 on_change=_on_researcher_input_change,
-                help="เลือกสารเคมีหรือแก๊สที่ใช้เปิดรูพรุนระดับไมโครพอร์ เช่น KOH ให้รูพรุนละเอียดสูง ส่วน CO2/ไอน้ำไม่ใช้สารเคมีกัดกร่อน",
+                help="เลือกสารเคมีหรือแก๊สที่ใช้เปิดรูพรุนระดับไมโครพอร์ เช่น KOH ให้รูพรุนละเอียดสูง ส่วน CO2/Steam ไม่ใช้สารเคมีกัดกร่อน",
             )
             st.checkbox(
                 "เติมไนโตรเจน (N-doping เช่น ยูเรีย หรือ เมลามีน)",
@@ -1451,16 +1523,20 @@ def _render_researcher_predict_tab() -> None:
             )
 
             st.markdown("<div class='step-header'>3. สภาวะการเผาและวัดผล</div>", unsafe_allow_html=True)
-            st.slider(
-                "อัตราส่วนสารกระตุ้นต่อชีวมวล (โดยน้ำหนัก)",
-                min_value=0.5,
-                max_value=4.5,
-                step=0.1,
-                format="%.1f",
-                key="res_ratio",
-                on_change=_on_researcher_input_change,
-                help="อัตราส่วนน้ำหนักสารกระตุ้นต่อชีวมวลตั้งต้น (เช่น 2.5 คือสารกระตุ้น 2.5 ส่วนต่อชีวมวล 1 ส่วน) หากสูงเกินไปอาจกัดกร่อนผนังรูพรุน",
-            )
+            is_gas_act = _is_gas_activator(str(st.session_state.get("res_activator", "")))
+            if is_gas_act:
+                st.caption("สารกระตุ้นแบบแก๊ส (CO2 / Steam) ไม่ใช้อัตราส่วนสารเคมีต่อชีวมวล (ใช้ค่า 0.0)")
+            else:
+                st.slider(
+                    "อัตราส่วนสารกระตุ้นต่อชีวมวล (โดยน้ำหนัก)",
+                    min_value=0.5,
+                    max_value=4.5,
+                    step=0.1,
+                    format="%.1f",
+                    key="res_ratio",
+                    on_change=_on_researcher_input_change,
+                    help="อัตราส่วนน้ำหนักสารกระตุ้นต่อชีวมวลตั้งต้น (เช่น 2.5 คือสารกระตุ้น 2.5 ส่วนต่อชีวมวล 1 ส่วน) หากสูงเกินไปอาจกัดกร่อนผนังรูพรุน",
+                )
             st.slider(
                 "อุณหภูมิคาร์บอไนซ์ (°C)",
                 min_value=300,
@@ -1537,10 +1613,11 @@ def _render_researcher_predict_tab() -> None:
                         st.caption("ยังไม่ได้กรอกค่า S_BET, V_micro หรือ V_total — ระบบยังคงใช้ Level 1 จนกว่าจะกรอกอย่างน้อย 1 ค่า")
             selected_level = 2 if (has_lab_data and any(level2_inputs.get(k) for k in ("S_BET", "V_micro", "V_total"))) else 1
 
+    effective_ratio = 0.0 if is_gas_act else float(st.session_state.get("res_ratio", 2.5))
     inputs = {
         "crop_name": st.session_state["res_crop"],
         "activator": st.session_state["res_activator"],
-        "ratio": float(st.session_state["res_ratio"]),
+        "ratio": effective_ratio,
         "carb_temp": int(st.session_state["res_carb_temp"]),
         "act_temp": int(st.session_state["res_act_temp"]),
         "act_time": float(st.session_state["res_act_time"]),
@@ -1548,6 +1625,7 @@ def _render_researcher_predict_tab() -> None:
         "meas_temp": int(st.session_state["res_meas_temp"]),
         **level2_inputs,
     }
+    _backup_widget_state("_predict_state_backup", _PREDICT_WIDGET_KEYS)
     res = ui_data.get_researcher_preview(inputs, level=int(selected_level))
 
     with col_out:
@@ -1572,7 +1650,7 @@ def _render_researcher_predict_tab() -> None:
         st.markdown(
             "<div class='result-sheet'>"
             f"<div class='result-heading'>ค่าทำนายความสามารถในการดูดซับ CO2 (ที่ 1 bar, {inputs['meas_temp']} °C) · "
-            f"<span class='mono-inline'>Level {res['model_level']} ({html.escape(res['model_name'])}, q̂₈₀={res['q_hat_80']:.2f})</span></div>"
+            f"<span class='mono-inline'>Level {res['model_level']} ({html.escape(res['model_name'])}, ±{res['q_hat_80']:.2f})</span></div>"
             "<div class='uptake-row'>"
             f"<span class='uptake-num'>{uptake:.2f}</span>"
             f"<span class='uptake-unit'>{mmol_tip}</span>"
@@ -1622,7 +1700,7 @@ def _render_researcher_predict_tab() -> None:
             unsafe_allow_html=True,
         )
 
-        shap_items = res["shap_items"]
+        shap_items = _filter_shap_items(res["shap_items"])
         max_abs = max(max((abs(s["impact"]) for s in shap_items), default=0.5), 0.25)
         bar_rows: list[str] = []
         bullet_rows: list[str] = []
@@ -1700,7 +1778,7 @@ def _render_researcher_predict_tab() -> None:
                     res["status_label"],
                     res["mahalanobis_dist"],
                     " | ".join(res["ood_reasons"]) if res["ood_reasons"] else "อยู่ในขอบเขตข้อมูลฝึก",
-                    " | ".join(f"{s['label']} ({s['impact']:+.2f})" for s in res["shap_items"]),
+                    " | ".join(f"{s['label']} ({s['impact']:+.2f})" for s in shap_items),
                 ]
             ],
         )
@@ -1728,6 +1806,7 @@ def _render_researcher_predict_tab() -> None:
 
 
 def _render_researcher_recommend_tab() -> None:
+    _restore_widget_state("_recommend_state_backup", _RECOMMEND_WIDGET_KEYS)
     crop_names = [c["name"] for c in ui_data.FARMER_CROPS]
 
     with st.container(key="rec_filter_panel"):
@@ -1741,10 +1820,15 @@ def _render_researcher_recommend_tab() -> None:
                 help="เลือกชีวมวลเกษตรตั้งต้นที่ต้องการค้นหา 5 สูตรการผลิตที่มีค่าดูดซับ CO2 สูงสุด",
             )
             _render_crop_note_box(rec_crop)
+            default_rec_acts = [a for a in ("KOH", "K2CO3", "H3PO4") if a in ui_data.ACTIVATOR_LIST]
+            if "res_rec_acts" in st.session_state:
+                st.session_state["res_rec_acts"] = [
+                    a for a in st.session_state["res_rec_acts"] if a in ui_data.ACTIVATOR_LIST
+                ]
             rec_acts = st.multiselect(
                 "สารกระตุ้นที่มีในห้องปฏิบัติการ",
                 options=ui_data.ACTIVATOR_LIST,
-                default=["KOH", "K2CO3", "H3PO4"],
+                default=default_rec_acts,
                 key="res_rec_acts",
                 help="เลือกสารกระตุ้นที่ห้องปฏิบัติการพร้อมใช้งาน ระบบจะจัดอันดับเฉพาะสูตรที่ใช้สารเหล่านี้",
             )
@@ -1768,6 +1852,8 @@ def _render_researcher_recommend_tab() -> None:
                 help="เลือกอุณหภูมิอ้างอิงสำหรับเปรียบเทียบค่าทำนายการดูดซับ CO2 (25 °C สำหรับใช้งานจริง หรือ 0 °C สำหรับเทียบงานวิจัย)",
             )
             rec_level = 1
+
+    _backup_widget_state("_recommend_state_backup", _RECOMMEND_WIDGET_KEYS)
 
     if not rec_acts:
         st.warning("กรุณาเลือกสารกระตุ้นอย่างน้อย 1 ชนิด เพื่อจัดอันดับ 5 สภาวะที่เหมาะสมที่สุด")
@@ -1808,6 +1894,7 @@ def _render_researcher_recommend_tab() -> None:
     for r in top5:
         row_cls = " class='row-highlight'" if r["rank"] == 1 else ""
         n_txt = "เติม" if r["n_doped"] else "ไม่เติม"
+        row_half_width = (float(r["ci80_high"]) - float(r["ci80_low"])) / 2.0
         rows_html.append(
             f"<tr{row_cls}>"
             f"<td class='num'>{r['rank']}</td>"
@@ -1817,7 +1904,7 @@ def _render_researcher_recommend_tab() -> None:
             f"<td class='num'>{r['act_time']:.1f} ชม.</td>"
             f"<td>{n_txt}</td>"
             f"<td class='num'><strong>{r['uptake_mmol_g']:.2f}</strong></td>"
-            f"<td class='num'>{r['ci80_low']:.2f}–{r['ci80_high']:.2f}</td>"
+            f"<td class='num'>{r['ci80_low']:.2f}–{r['ci80_high']:.2f} (±{row_half_width:.2f})</td>"
             f"<td>{html.escape(r['confidence'])}</td>"
             "</tr>"
         )
@@ -1896,9 +1983,9 @@ def _render_researcher_recommend_tab() -> None:
         )
         with st.expander(label, expanded=(r["rank"] == 1)):
             st.markdown(
-                f"**เหตุผลเชิงกลไก:** {r['reason']}\n\n"
+                f"**เหตุผลเชิงกลไก (ข้อมูลทั่วไปจากงานวิจัย ไม่ใช่ผลจากโมเดล):** {r['reason']}\n\n"
                 f"**ค่าเทียบเท่าน้ำหนัก:** `{r['uptake_mg_g']:.1f} mg CO2 / g` "
-                f"(ช่วง 80% Conformal `{r['ci80_low']:.2f} – {r['ci80_high']:.2f} mmol/g`)"
+                f"(ช่วงทำนาย 80% `{r['ci80_low']:.2f} – {r['ci80_high']:.2f} mmol/g`)"
             )
 
 

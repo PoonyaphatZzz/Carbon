@@ -87,35 +87,46 @@ _ACTIVATOR_TO_ENGINE: dict[str, str] = {
     "Steam": "Steam",
 }
 
+_GAS_ACTIVATORS: tuple[str, ...] = ("CO2", "Steam")
+
+
+def _is_gas_activator(activator: str) -> bool:
+    return activator in _GAS_ACTIVATORS or activator.startswith("CO2")
+
+
 _ACT_REASONS: dict[str, str] = {
     "KOH": "ช่วยกัดกร่อนผนังคาร์บอนให้เกิดรูพรุนขนาดเล็กกว่า 0.7 nm ได้ดีเยี่ยม",
+    "NaOH": "ด่างแก่ที่ช่วยกัดกร่อนสร้างรูพรุนขนาดเล็กได้ดีและมีต้นทุนต่ำกว่า KOH",
     "K2CO3": "เปิดรูพรุนไมโครพอร์ได้ดีโดยกัดกร่อนเตาน้อยกว่าด่างแก่",
     "ZnCl2": "ช่วยดึงน้ำและสร้างรูพรุนได้ดีในช่วงอุณหภูมิต่ำถึงปานกลาง",
     "H3PO4": "เกิดพันธะฟอสเฟตช่วยคงผลผลิตถ่านที่อุณหภูมิปานกลางและล้างออกง่าย",
-    "CO2 (ไอน้ำ/ก๊าซ)": "กระตุ้นทางกายภาพโดยไม่ใช้สารเคมีกัดกร่อนและไม่เกิดน้ำเสียด่าง",
+    "CO2": "กระตุ้นทางกายภาพด้วยแก๊ส CO2 โดยไม่ใช้สารเคมีกัดกร่อนและไม่เกิดน้ำเสียด่าง",
+    "Steam": "กระตุ้นทางกายภาพด้วยไอน้ำ ช่วยเปิดรูพรุนโดยไม่ใช้สารเคมีกัดกร่อนและไม่เกิดน้ำเสียด่าง",
 }
 
 EQUIPMENT_TIERS: dict[str, dict] = {
     "เตาเผาพื้นบ้าน (ไม่เกิน 600 °C)": {
         "max_temp": 600,
-        "activators": ["CO2 (ไอน้ำ/ก๊าซ)", "H3PO4"],
+        "activators": ["CO2", "Steam", "H3PO4"],
     },
     "เตาคุมอุณหภูมิกลาง (ไม่เกิน 700 °C)": {
         "max_temp": 700,
-        "activators": ["K2CO3", "H3PO4", "ZnCl2"],
+        "activators": ["K2CO3", "H3PO4", "ZnCl2", "NaOH"],
     },
     "เตาเผาอุณหภูมิสูง (ไม่เกิน 850 °C)": {
         "max_temp": 850,
-        "activators": ["KOH", "K2CO3", "H3PO4", "ZnCl2", "CO2 (ไอน้ำ/ก๊าซ)"],
+        "activators": ["KOH", "NaOH", "K2CO3", "H3PO4", "ZnCl2", "CO2", "Steam"],
     },
 }
 
 ACTIVATOR_LIST: list[str] = [
     "KOH",
+    "NaOH",
     "K2CO3",
     "H3PO4",
     "ZnCl2",
-    "CO2 (ไอน้ำ/ก๊าซ)",
+    "CO2",
+    "Steam",
 ]
 
 RESEARCHER_PRESETS: dict[str, dict] = {
@@ -242,8 +253,8 @@ def _resolve_crop(crop_name: str) -> str:
 
 
 def _ratio_display(activator: str, ratio: float) -> str:
-    if activator.startswith("CO2"):
-        return "ไม่ใช้สารเคมี (แก๊ส CO2/ไอน้ำ)"
+    if _is_gas_activator(activator):
+        return "ไม่ใช้สารเคมี (ไอน้ำ)" if activator == "Steam" else "ไม่ใช้สารเคมี (แก๊ส CO2)"
     return f"{ratio:.1f} : 1"
 
 
@@ -255,12 +266,13 @@ def _to_engine_inputs(inputs: dict[str, Any]) -> dict[str, Any]:
 
     raw_act = str(inputs.get("activator", "KOH"))
     engine_act = _ACTIVATOR_TO_ENGINE.get(raw_act, raw_act)
+    ratio = 0.0 if _is_gas_activator(engine_act) else float(inputs.get("ratio", 2.5))
 
     payload: dict[str, Any] = {
         "biomass_group": model_group,
         "biomass": raw_crop,
         "activator": engine_act,
-        "ratio": float(inputs.get("ratio", 2.5)),
+        "ratio": ratio,
         "carb_temp": float(inputs.get("carb_temp", 500)),
         "act_temp": float(inputs.get("act_temp", 750)),
         "act_time": float(inputs.get("act_time", 1.5)),
@@ -277,14 +289,23 @@ def _to_engine_inputs(inputs: dict[str, Any]) -> dict[str, Any]:
 def _format_engine_result(res: dict[str, Any]) -> dict[str, Any]:
     """Adapt ``ml_engine.predict_uptake`` response for ``web/app.py``."""
     uptake = float(res["uptake_mmol_g"])
-    shap_items = [
-        {
-            "label": str(item.get("feature", "")),
-            "impact": float(item.get("impact", 0.0)),
-            "reason": str(item.get("reason") or item.get("sentence", "")),
-        }
-        for item in res.get("shap_contributions", [])
-    ]
+    shap_items: list[dict[str, Any]] = []
+    for item in res.get("shap_contributions", []):
+        impact = round(float(item.get("impact", 0.0)), 2)
+        if impact == 0.0:
+            continue
+        reason = str(item.get("reason") or item.get("sentence", ""))
+        if impact < 0:
+            reason = reason.replace("เพิ่มค่าทำนาย", "ลดค่าทำนาย")
+            if "เพิ่ม" in reason and "ลด" not in reason:
+                reason = reason.replace("เพิ่ม", "ลด")
+        shap_items.append(
+            {
+                "label": str(item.get("feature", "")),
+                "impact": impact,
+                "reason": reason,
+            }
+        )
     return {
         "uptake_mmol_g": uptake,
         "uptake_mg_g": round(uptake * _CO2_MMOL_TO_MG_PER_G, 1),
@@ -318,20 +339,19 @@ def _candidate_grid(
     extra_inputs: dict[str, Any] | None = None,
 ) -> list[dict]:
     crop = _resolve_crop(crop_name)
-    valid_acts = [a for a in activators if a in _ACTIVATOR_TO_ENGINE] or ["CO2 (ไอน้ำ/ก๊าซ)", "H3PO4"]
+    valid_acts = [a for a in activators if a in _ACTIVATOR_TO_ENGINE] or ["CO2", "Steam", "H3PO4"]
     capped_temp = max(480, min(880, int(max_temp)))
 
     temp_points = sorted({t for t in (500, 550, 600, 650, 700, 750, 800, 850, capped_temp) if t <= capped_temp})
-    raw_specs: list[dict[str, Any]] = []
-    batch_rows: list[dict[str, Any]] = []
-    art = ml_engine._load_artifact(level)
+    candidates: list[dict] = []
 
     for act in valid_acts:
-        ratios = (0.0,) if act.startswith("CO2") else (1.5, 2.0, 2.5, 3.0)
+        is_gas = _is_gas_activator(act)
+        ratios = (0.0,) if is_gas else (1.5, 2.0, 2.5, 3.0)
         for temp in temp_points:
             for ratio in ratios:
                 for n_doped in (False, True):
-                    if act.startswith("CO2") and n_doped and capped_temp <= 620:
+                    if is_gas and n_doped and capped_temp <= 620:
                         continue
                     act_time = 1.5 if temp >= 650 else 1.0
                     carb_temp = 450 if temp <= 550 else 500
@@ -348,14 +368,12 @@ def _candidate_grid(
                     if extra_inputs:
                         ui_inp.update(extra_inputs)
                     eng_inp = _to_engine_inputs(ui_inp)
-                    df_row, meta = ml_engine._normalize_inputs(eng_inp, level)
-                    conf_level, ood_reasons, mdist = ml_engine._assess_domain(
-                        df_row, art, meta["raw_activator"]
-                    )
+                    res = ml_engine.predict_uptake(eng_inp, level=level)
+                    conf_level = str(res["confidence_level"])
                     if conf_level == "ood":
                         continue
-                    batch_rows.append(eng_inp)
-                    raw_specs.append(
+                    uptake = round(max(0.0, float(res["uptake_mmol_g"])), 2)
+                    candidates.append(
                         {
                             "crop": crop,
                             "activator": act,
@@ -364,52 +382,30 @@ def _candidate_grid(
                             "act_temp": temp,
                             "act_time": act_time,
                             "n_doped": n_doped,
-                            "conf_level": conf_level,
-                            "ood_reasons": ood_reasons,
-                            "mdist": mdist,
+                            "pred": {
+                                "uptake_mmol_g": uptake,
+                                "uptake_mg_g": round(uptake * _CO2_MMOL_TO_MG_PER_G, 1),
+                                "ci80_low": float(res["ci80_low"]),
+                                "ci80_high": float(res["ci80_high"]),
+                                "status_tier": conf_level,
+                                "mahalanobis_dist": float(res["mahalanobis_dist"]),
+                                "ood_reasons": list(res.get("ood_reasons", [])),
+                                "model_level": int(res["model_level"]),
+                                "model_name": str(res["model_name"]),
+                            },
                         }
                     )
 
-    if not batch_rows:
+    if not candidates:
         return []
 
-    preds = ml_engine.predict_batch(batch_rows, level=level)
-    q_hat = float(art["q_hat_80"])
-    candidates: list[dict] = []
-    for spec, pred_val in zip(raw_specs, preds):
-        uptake = round(max(0.0, float(pred_val)), 2)
-        ci_low = round(max(0.0, uptake - q_hat), 2)
-        ci_high = round(uptake + q_hat, 2)
-        candidates.append(
-            {
-                "crop": spec["crop"],
-                "activator": spec["activator"],
-                "ratio": spec["ratio"],
-                "ratio_str": spec["ratio_str"],
-                "act_temp": spec["act_temp"],
-                "act_time": spec["act_time"],
-                "n_doped": spec["n_doped"],
-                "pred": {
-                    "uptake_mmol_g": uptake,
-                    "uptake_mg_g": round(uptake * _CO2_MMOL_TO_MG_PER_G, 1),
-                    "ci80_low": ci_low,
-                    "ci80_high": ci_high,
-                    "status_tier": spec["conf_level"],
-                    "mahalanobis_dist": spec["mdist"],
-                    "ood_reasons": spec["ood_reasons"],
-                    "model_level": level,
-                    "model_name": str(art["model_name"]),
-                },
-            }
-        )
-
-    # Rank by reliability first (high=0, medium=1, low=2, ood=3), then lower CI bound / predicted uptake
+    # Rank by predicted uptake first so rank 1..5 never invert, then confidence tier and lower CI bound
     tier_rank = {"high": 0, "medium": 1, "low": 2, "ood": 3}
     candidates.sort(
         key=lambda c: (
+            c["pred"]["uptake_mmol_g"],
             -tier_rank.get(c["pred"]["status_tier"], 2),
             c["pred"]["ci80_low"],
-            c["pred"]["uptake_mmol_g"],
             -c["act_temp"],
             -c["ratio"],
         ),
@@ -421,13 +417,14 @@ def _candidate_grid(
 def _build_farmer_steps(crop: str, act: str, ratio_str: str, temp_c: int, time_h: float, n_doped: bool) -> list[str]:
     carb_temp = 450 if temp_c <= 550 else 500
     step1 = f"ตาก{crop}ให้แห้งสนิทและบดย่อยเป็นชิ้นเล็ก จากนั้นเผาเป็นถ่านตั้งต้นที่อุณหภูมิประมาณ {carb_temp} °C"
-    if act.startswith("CO2"):
+    if _is_gas_activator(act):
         step2 = (
             "คลุกถ่านตั้งต้นกับสารละลายยูเรียเจือจางเพื่อเติมไนโตรเจน แล้วผึ่งให้แห้งก่อนเข้าเตา"
             if n_doped
             else "ไม่ต้องแช่สารเคมีกัดกร่อน สามารถนำถ่านตั้งต้นเข้าสู่ขั้นเผากระตุ้นได้ทันที"
         )
-        step3 = f"เผากระตุ้นที่อุณหภูมิ {temp_c} °C นาน {time_h:.1f} ชั่วโมง พร้อมป้อนไอน้ำหรือแก๊ส CO2 เพื่อเปิดรูพรุน"
+        gas_label = "ไอน้ำ" if act == "Steam" else "แก๊ส CO2"
+        step3 = f"เผากระตุ้นที่อุณหภูมิ {temp_c} °C นาน {time_h:.1f} ชั่วโมง พร้อมป้อน{gas_label}เพื่อเปิดรูพรุน"
         step4 = "พักถ่านให้เย็นตัวในเตาที่ปิดสนิท แล้วเก็บในภาชนะแห้งกันความชื้น (ไม่ต้องล้างสารเคมี)"
     else:
         n_note = " ร่วมกับยูเรียเล็กน้อยเพื่อเพิ่มจุดยึดจับไนโตรเจน" if n_doped else ""
@@ -442,7 +439,7 @@ def get_farmer_recommendations(crop_name: str, max_temp: int, activators: list[s
     crop = _resolve_crop(crop_name)
     pool = _candidate_grid(crop, max_temp, activators, meas_temp=25, level=1)
     if not pool:
-        pool = _candidate_grid(crop, max_temp, ["CO2 (ไอน้ำ/ก๊าซ)", "H3PO4"], meas_temp=25, level=1)
+        pool = _candidate_grid(crop, max_temp, ["CO2", "Steam", "H3PO4"], meas_temp=25, level=1)
 
     chosen: list[dict] = []
     seen_acts: set[str] = set()
@@ -572,9 +569,9 @@ def get_researcher_top5(
     tier_rank = {"high": 0, "medium": 1, "low": 2, "ood": 3}
     selected.sort(
         key=lambda c: (
+            c["pred"]["uptake_mmol_g"],
             -tier_rank.get(c["pred"]["status_tier"], 2),
             c["pred"]["ci80_low"],
-            c["pred"]["uptake_mmol_g"],
             -c["act_temp"],
             -c["ratio"],
         ),
