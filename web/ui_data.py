@@ -306,6 +306,18 @@ def _format_engine_result(res: dict[str, Any]) -> dict[str, Any]:
                 "reason": reason,
             }
         )
+    base_val = round(float(res["base_value"]), 2)
+    shown_sum = round(sum(float(s["impact"]) for s in shap_items), 2)
+    residual = round(uptake - (base_val + shown_sum), 2)
+    if abs(residual) >= 0.01:
+        verb = "เพิ่มค่าทำนาย" if residual > 0 else "ลดค่าทำนาย"
+        shap_items.append(
+            {
+                "label": "ตัวแปรอื่นรวม",
+                "impact": residual,
+                "reason": f"ตัวแปรอื่นรวม {verb} ({residual:+.2f} mmol/g) เพื่อให้ผลรวมตรงกับค่าทำนาย",
+            }
+        )
     return {
         "uptake_mmol_g": uptake,
         "uptake_mg_g": round(uptake * _CO2_MMOL_TO_MG_PER_G, 1),
@@ -527,18 +539,20 @@ def get_researcher_top5(
         level=level,
         extra_inputs=extra_inputs,
     )
-    # Pick diverse formulas: skip duplicate (activator, rounded uptake) unless needed to reach 5
+    # Pick diverse formulas: cap recipes per activator (1 when >=5 activators available, else 2)
     selected: list[dict] = []
-    seen_acts: set[str] = set()
+    act_counts: dict[str, int] = {}
     seen_scores: set[tuple] = set()
+    max_per_act = 1 if len({c["activator"] for c in pool}) >= 5 else 2
 
     for cand in pool:
-        score_sig = (cand["activator"], cand["pred"]["uptake_mmol_g"])
-        if cand["activator"] not in seen_acts and score_sig not in seen_scores:
-            seen_acts.add(cand["activator"])
+        act = cand["activator"]
+        score_sig = (act, cand["pred"]["uptake_mmol_g"])
+        if act_counts.get(act, 0) == 0 and score_sig not in seen_scores:
+            act_counts[act] = 1
             seen_scores.add(score_sig)
             selected.append(cand)
-            if len(selected) >= min(3, len(activators) or 2):
+            if len(selected) >= 5:
                 break
 
     for cand in pool:
@@ -546,24 +560,32 @@ def get_researcher_top5(
             break
         if cand in selected:
             continue
-        score_sig = (cand["activator"], cand["pred"]["uptake_mmol_g"])
+        act = cand["activator"]
+        if act_counts.get(act, 0) >= max_per_act:
+            continue
+        score_sig = (act, cand["pred"]["uptake_mmol_g"])
         if score_sig in seen_scores:
             continue
         if not any(
-            s["activator"] == cand["activator"]
+            s["activator"] == act
             and s["n_doped"] == cand["n_doped"]
             and abs(s["act_temp"] - cand["act_temp"]) < 50
             and abs(s["ratio"] - cand["ratio"]) < 0.5
             for s in selected
         ):
+            act_counts[act] = act_counts.get(act, 0) + 1
             seen_scores.add(score_sig)
             selected.append(cand)
 
     for cand in pool:
         if len(selected) == 5:
             break
-        if cand not in selected and (cand["activator"], cand["pred"]["uptake_mmol_g"]) not in seen_scores:
-            seen_scores.add((cand["activator"], cand["pred"]["uptake_mmol_g"]))
+        act = cand["activator"]
+        if act_counts.get(act, 0) >= max_per_act:
+            continue
+        if cand not in selected and (act, cand["pred"]["uptake_mmol_g"]) not in seen_scores:
+            act_counts[act] = act_counts.get(act, 0) + 1
+            seen_scores.add((act, cand["pred"]["uptake_mmol_g"]))
             selected.append(cand)
 
     tier_rank = {"high": 0, "medium": 1, "low": 2, "ood": 3}

@@ -1451,7 +1451,7 @@ td.num, th.num {{ font-family: 'IBM Plex Mono', monospace; text-align: right; }}
     <div>เทียบเท่า {res['uptake_mg_g']:.1f} mg CO2 / g ถ่านกัมมันต์</div>
   </div>
   <div class="box">
-    <div>ช่วงความไม่แน่นอน 80% (Conformal Interval)</div>
+    <div>ช่วงทำนาย 80% (Prediction Interval)</div>
     <div class="big">{res['ci80_low']:.2f} – {res['ci80_high']:.2f} mmol/g</div>
     <div>ค่าฐานเฉลี่ยชุดข้อมูล (Base value): {res['base_value']:.2f} mmol/g</div>
   </div>
@@ -1655,7 +1655,7 @@ def _render_researcher_predict_tab() -> None:
         )
         ci_tip = _tooltip_html(
             "ช่วงทำนาย 80% (Prediction Interval)",
-            "ช่วงค่าที่คาดว่าผลการทดลองจริงจะตกอยู่ในช่วงนี้ด้วยวิธี Conformal Prediction เพื่อแสดงความไม่แน่นอนของคำทำนาย (เมื่อทดสอบกับบทความใหม่ปี 2026 ช่วงนี้ครอบคลุมค่าจริงได้ราว 52–55%)",
+            "ช่วงค่าที่คาดว่าผลการทดลองจริงจะตกอยู่ในช่วงนี้ เพื่อแสดงความไม่แน่นอนของคำทำนาย (เมื่อทดสอบกับบทความใหม่ปี 2026 ช่วงนี้ครอบคลุมค่าจริงได้ราว 52–55%)",
             align="left",
         )
         st.markdown(
@@ -2023,7 +2023,7 @@ def _render_benchmark_tab() -> None:
                 "<div class='result-sheet'>"
                 f"<div class='result-heading'>{html.escape(title)}</div>"
                 f"<div style='font-size:0.88rem; color:#2C3A32; line-height:1.6;'>"
-                f"<strong>q̂₈₀ (Split Conformal):</strong> <span class='mono-inline'>{meta.get('q_hat_80', 0):.4f} mmol/g</span><br>"
+                f"<strong>ระยะครึ่งช่วงทำนาย 80% (ฐานอ้างอิง):</strong> <span class='mono-inline'>±{meta.get('q_hat_80', 0):.2f} mmol/g</span><br>"
                 f"<strong>Calibration n / DOI:</strong> <span class='mono-inline'>{meta.get('calibration_n', '-')}</span> / "
                 f"<span class='mono-inline'>{meta.get('calibration_doi_count', '-')}</span> (Train DOI: {meta.get('training_doi_count', '-')})<br>"
                 f"<strong>Numeric features:</strong> <span class='mono-inline'>{len(meta.get('kept_num_cols', []))}</span> · "
