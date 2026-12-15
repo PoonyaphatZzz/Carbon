@@ -61,14 +61,6 @@ FARMER_CROPS: list[dict] = [
         "note": "เศษไผ่และขี้เลื่อยโรงไม้ ให้โครงสร้างรูพรุนสม่ำเสมอและคงรูปหลังเผาได้ดี",
         "photo_file": "bamboo.jpg",
     },
-    {
-        "id": "pomelo_fruit_peel",
-        "name": "เปลือกส้มโอและผลไม้",
-        "group_label": "เปลือกผลไม้",
-        "model_group": "เปลือกผลไม้",
-        "note": "เปลือกส้มโอ ทุเรียน และผลไม้แปรรูป มีหมู่ฟังก์ชันออกซิเจนตามธรรมชาติ",
-        "photo_file": "pomelo.jpg",
-    },
 ]
 
 _CROP_TO_MODEL_GROUP: dict[str, str] = {

@@ -118,7 +118,7 @@ def _inject_styles() -> None:
         backdrop_rule = "background: linear-gradient(180deg, #323B33 0%, #242B25 100%);"
 
     css = f"""<style>
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Prompt:wght@500;600;700&display=swap');
 
 :root {{
     --paper: #F7F6F1;
@@ -219,13 +219,17 @@ html, body, h1, h2, h3, h4, p, li, label, input, textarea, button, td, th,
     background: linear-gradient(90deg, var(--brass) 0%, var(--leaf) 100%);
     margin-bottom: 0.8rem;
 }}
-.editorial-title {{
-    font-size: 1.68rem;
+.editorial-title,
+.hero-title,
+.editorial-masthead h1 {{
+    font-family: 'Prompt', 'IBM Plex Sans Thai', sans-serif !important;
+    font-size: clamp(1.45rem, 2.5vw, 2.05rem);
     font-weight: 600;
     line-height: 1.32;
     color: var(--ink);
     margin: 0;
     letter-spacing: -0.015em;
+    text-wrap: balance;
 }}
 .masthead-vignette {{
     position: relative;
@@ -297,27 +301,32 @@ html, body, h1, h2, h3, h4, p, li, label, input, textarea, button, td, th,
 
 /* Top Architectural Segmented Switcher */
 .st-key-mode_switcher {{
-    margin-bottom: 1.35rem;
+    margin-bottom: 1.5rem;
 }}
+.st-key-mode_switcher div[data-testid="stRadio"] div[role="radiogroup"],
 .st-key-mode_switcher div[role="radiogroup"] {{
     display: inline-flex !important;
     flex-direction: row !important;
     flex-wrap: wrap !important;
-    gap: 4px !important;
+    gap: 8px !important;
     background: var(--panel) !important;
-    border: 1px solid var(--border) !important;
-    border-radius: 6px !important;
-    padding: 4px !important;
+    border: 1.5px solid var(--border-strong) !important;
+    border-radius: 12px !important;
+    padding: 6px !important;
+    box-shadow: 0 2px 10px rgba(22, 33, 27, 0.06) !important;
 }}
 .st-key-mode_switcher label[data-baseweb="radio"] {{
     position: relative !important;
     margin: 0 !important;
-    padding: 0.48rem 1.15rem !important;
-    border-radius: 4px !important;
+    padding: 0.72rem 1.35rem !important;
+    border-radius: 8px !important;
     background: transparent !important;
     border: 1px solid transparent !important;
     cursor: pointer !important;
-    transition: background-color 0.15s ease, color 0.15s ease;
+    transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}}
+.st-key-mode_switcher label[data-baseweb="radio"]:hover {{
+    background: rgba(31, 77, 54, 0.06) !important;
 }}
 .st-key-mode_switcher label[data-baseweb="radio"] > div:first-child {{
     position: absolute !important;
@@ -328,17 +337,21 @@ html, body, h1, h2, h3, h4, p, li, label, input, textarea, button, td, th,
     margin: 0 !important;
     padding: 0 !important;
 }}
-.st-key-mode_switcher label[data-baseweb="radio"] p {{
-    font-size: 0.92rem !important;
-    font-weight: 500 !important;
-    color: var(--muted) !important;
+.st-key-mode_switcher label[data-baseweb="radio"] p,
+.st-key-mode_switcher label[data-baseweb="radio"] span {{
+    font-size: 1.08rem !important;
+    font-weight: 600 !important;
+    color: var(--ink) !important;
     margin: 0 !important;
+    line-height: 1.3 !important;
 }}
 .st-key-mode_switcher label[data-baseweb="radio"]:has(input:checked) {{
-    background: var(--leaf) !important;
-    border-color: var(--leaf) !important;
+    background: #1F4D36 !important;
+    border-color: #1F4D36 !important;
+    box-shadow: 0 2px 6px rgba(31, 77, 54, 0.25) !important;
 }}
-.st-key-mode_switcher label[data-baseweb="radio"]:has(input:checked) p {{
+.st-key-mode_switcher label[data-baseweb="radio"]:has(input:checked) p,
+.st-key-mode_switcher label[data-baseweb="radio"]:has(input:checked) span {{
     color: #FFFFFF !important;
     font-weight: 600 !important;
 }}
@@ -1121,6 +1134,9 @@ button[data-testid="stBaseButton-primary"]:hover,
     border-color: #163827 !important;
     color: #FFFFFF !important;
 }}
+button[kind="primary"] *,
+button[data-testid="stBaseButton-primary"] *,
+[data-testid="stButton"] button[kind="primary"] *,
 button[kind="primary"] p,
 button[kind="primary"] span,
 button[data-testid="stBaseButton-primary"] p,
@@ -1367,7 +1383,7 @@ def _render_masthead() -> None:
         "<div class='masthead-grid'>"
         "<div>"
         "<div class='editorial-rule'></div>"
-        "<h1 class='editorial-title'>ระบบคัดกรองถ่านกัมมันต์<wbr>จากชีวมวลเกษตร<wbr>เพื่อดักจับคาร์บอนไดออกไซด์</h1>"
+        "<h1 class='editorial-title hero-title'>ระบบคัดกรองถ่านกัมมันต์จากชีวมวลเกษตร<br>เพื่อดักจับคาร์บอนไดออกไซด์</h1>"
         "</div>"
         "<div class='masthead-vignette'>"
         f"<div class='vignette-triptych'>{''.join(panes_html)}</div>"
@@ -1583,7 +1599,7 @@ def _render_researcher_predict_tab() -> None:
             if is_gas_act:
                 st.caption("สารกระตุ้นแบบแก๊ส (CO2 / Steam) ไม่ใช้อัตราส่วนสารเคมีต่อชีวมวล (ใช้ค่า 0.0)")
             else:
-                st.slider(
+                st.number_input(
                     "อัตราส่วนสารกระตุ้นต่อชีวมวล (โดยน้ำหนัก)",
                     min_value=0.5,
                     max_value=4.5,
@@ -1593,32 +1609,32 @@ def _render_researcher_predict_tab() -> None:
                     on_change=_on_researcher_input_change,
                     help="อัตราส่วนน้ำหนักสารกระตุ้นต่อชีวมวลตั้งต้น (เช่น 2.5 คือสารกระตุ้น 2.5 ส่วนต่อชีวมวล 1 ส่วน) หากสูงเกินไปอาจกัดกร่อนผนังรูพรุน",
                 )
-            st.slider(
+            st.number_input(
                 "อุณหภูมิคาร์บอไนซ์ (°C)",
                 min_value=300,
                 max_value=700,
                 step=10,
-                format="%d °C",
+                format="%d",
                 key="res_carb_temp",
                 on_change=_on_researcher_input_change,
                 help="อุณหภูมิเผาขั้นแรกเพื่อเปลี่ยนชีวมวลเป็นถ่านตั้งต้น ควรต่ำกว่าอุณหภูมิกระตุ้น",
             )
-            st.slider(
+            st.number_input(
                 "อุณหภูมิกระตุ้น (°C)",
                 min_value=400,
                 max_value=950,
                 step=10,
-                format="%d °C",
+                format="%d",
                 key="res_act_temp",
                 on_change=_on_researcher_input_change,
                 help="อุณหภูมิในขั้นตอนเผากระตุ้นเพื่อเปิดรูพรุน (เป็นปัจจัยหลักที่กำหนดขนาดรูพรุนและพื้นที่ผิว)",
             )
-            st.slider(
+            st.number_input(
                 "เวลากระตุ้น (ชั่วโมง)",
                 min_value=0.5,
                 max_value=4.0,
                 step=0.1,
-                format="%.1f ชม.",
+                format="%.1f",
                 key="res_act_time",
                 on_change=_on_researcher_input_change,
                 help="ระยะเวลาที่คงอุณหภูมิกระตุ้นในเตาเผา ช่วงมาตรฐานในงานวิจัยมักอยู่ที่ 1.0–2.0 ชั่วโมง",
