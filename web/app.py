@@ -388,24 +388,44 @@ html, body, h1, h2, h3, h4, p, li, label, input, textarea, button, td, th,
     border: 1px solid var(--border);
     border-left: 3px solid var(--leaf);
     border-radius: 5px;
-    padding: 0.72rem 0.88rem;
-    margin-top: 0.4rem;
+    padding: 0.95rem 1.1rem;
+    margin-top: 0.65rem;
+    margin-bottom: 1.25rem;
     display: flex;
     align-items: center;
-    gap: 0.85rem;
+    gap: 1rem;
     font-size: 0.84rem;
-    line-height: 1.5;
+    line-height: 1.55;
     color: var(--muted);
 }}
-.crop-photo-thumb {{
+.st-key-rec_filter_panel [data-testid="stMarkdownContainer"]:has(.crop-note-box) {{
+    margin-bottom: 0 !important;
+}}
+.st-key-rec_filter_panel [data-testid="stMultiSelect"] {{
+    margin-top: 0.25rem;
+}}
+.crop-photo-frame {{
     width: 76px;
     height: 76px;
     flex-shrink: 0;
-    border-radius: 5px;
-    object-fit: cover;
+    border-radius: 6px;
+    overflow: hidden;
     border: 1px solid #DCDFD8;
-    display: block;
-    background: #FFFFFF;
+    background: #E8ECE8;
+}}
+[data-testid="stMarkdownContainer"] .crop-photo-thumb,
+.crop-photo-thumb {{
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    object-fit: cover !important;
+    object-position: center !important;
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
 }}
 .crop-svg-frame {{
     width: 38px;
@@ -418,11 +438,14 @@ html, body, h1, h2, h3, h4, p, li, label, input, textarea, button, td, th,
     align-items: center;
     justify-content: center;
 }}
+.crop-note-body {{
+    min-width: 0;
+}}
 .crop-note-group {{
     font-weight: 600;
     color: var(--ink);
     display: block;
-    margin-bottom: 0.15rem;
+    margin-bottom: 0.2rem;
 }}
 .tier-summary {{
     background: var(--brass-soft);
@@ -741,7 +764,7 @@ html, body, h1, h2, h3, h4, p, li, label, input, textarea, button, td, th,
     color: var(--leaf);
     border-bottom: 1px solid var(--border);
     padding-bottom: 0.35rem;
-    margin: 0.35rem 0 0.7rem 0;
+    margin: 0.5rem 0 0.75rem 0;
 }}
 .result-sheet {{
     background: var(--panel);
@@ -1388,8 +1411,10 @@ def _render_crop_note_box(crop_name: str) -> None:
     crop_b64 = _get_crop_photo_base64(str(crop_meta.get("photo_file", "")))
     if crop_b64:
         crop_thumb_html = (
+            "<div class='crop-photo-frame'>"
             f"<img class='crop-photo-thumb' src='data:image/jpeg;base64,{crop_b64}' "
             f"alt='{html.escape(crop_name)}' />"
+            "</div>"
         )
     else:
         crop_thumb_html = f"<div class='crop-svg-frame'>{_crop_svg(crop_name, 22)}</div>"
@@ -1397,7 +1422,7 @@ def _render_crop_note_box(crop_name: str) -> None:
     st.markdown(
         "<div class='crop-note-box'>"
         f"{crop_thumb_html}"
-        "<div>"
+        "<div class='crop-note-body'>"
         f"<span class='crop-note-group'>กลุ่มวัตถุดิบ: {html.escape(crop_meta['group_label'])}</span>"
         f"{html.escape(crop_meta['note'])}"
         "</div>"
