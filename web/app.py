@@ -10,6 +10,7 @@ from datetime import datetime
 import html
 import importlib
 import io
+import math
 from pathlib import Path
 import sys
 
@@ -299,61 +300,63 @@ html, body, h1, h2, h3, h4, p, li, label, input, textarea, button, td, th,
     color: #FFFFFF;
 }}
 
-/* Top Architectural Segmented Switcher */
-.st-key-mode_switcher {{
+/* Full-Width 50/50 Split Mode Selector */
+.st-key-mode_nav {{
     margin-bottom: 1.5rem;
 }}
-.st-key-mode_switcher div[data-testid="stRadio"] div[role="radiogroup"],
-.st-key-mode_switcher div[role="radiogroup"] {{
-    display: inline-flex !important;
-    flex-direction: row !important;
-    flex-wrap: wrap !important;
-    gap: 8px !important;
-    background: var(--panel) !important;
-    border: 1.5px solid var(--border-strong) !important;
-    border-radius: 12px !important;
-    padding: 6px !important;
-    box-shadow: 0 2px 10px rgba(22, 33, 27, 0.06) !important;
+.st-key-mode_nav [data-testid="stButton"] button {{
+    width: 100% !important;
+    min-height: 3.1rem !important;
+    border-radius: 10px !important;
+    padding: 0.65rem 1.25rem !important;
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease !important;
 }}
-.st-key-mode_switcher label[data-baseweb="radio"] {{
-    position: relative !important;
-    margin: 0 !important;
-    padding: 0.72rem 1.35rem !important;
-    border-radius: 8px !important;
-    background: transparent !important;
-    border: 1px solid transparent !important;
-    cursor: pointer !important;
-    transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
-}}
-.st-key-mode_switcher label[data-baseweb="radio"]:hover {{
-    background: rgba(31, 77, 54, 0.06) !important;
-}}
-.st-key-mode_switcher label[data-baseweb="radio"] > div:first-child {{
-    position: absolute !important;
-    width: 0 !important;
-    height: 0 !important;
-    overflow: hidden !important;
-    opacity: 0 !important;
-    margin: 0 !important;
-    padding: 0 !important;
-}}
-.st-key-mode_switcher label[data-baseweb="radio"] p,
-.st-key-mode_switcher label[data-baseweb="radio"] span {{
-    font-size: 1.08rem !important;
+.st-key-mode_nav [data-testid="stButton"] button p,
+.st-key-mode_nav [data-testid="stButton"] button span {{
+    font-family: 'Prompt', 'IBM Plex Sans Thai', sans-serif !important;
+    font-size: 1.12rem !important;
     font-weight: 600 !important;
-    color: var(--ink) !important;
-    margin: 0 !important;
     line-height: 1.3 !important;
 }}
-.st-key-mode_switcher label[data-baseweb="radio"]:has(input:checked) {{
+.st-key-mode_nav button[kind="primary"],
+.st-key-mode_nav button[data-testid="stBaseButton-primary"] {{
     background: #1F4D36 !important;
-    border-color: #1F4D36 !important;
-    box-shadow: 0 2px 6px rgba(31, 77, 54, 0.25) !important;
-}}
-.st-key-mode_switcher label[data-baseweb="radio"]:has(input:checked) p,
-.st-key-mode_switcher label[data-baseweb="radio"]:has(input:checked) span {{
+    background-color: #1F4D36 !important;
+    border: 1.5px solid #1F4D36 !important;
     color: #FFFFFF !important;
-    font-weight: 600 !important;
+    box-shadow: 0 3px 10px rgba(31, 77, 54, 0.22) !important;
+}}
+.st-key-mode_nav button[kind="primary"]:hover,
+.st-key-mode_nav button[data-testid="stBaseButton-primary"]:hover {{
+    background: #173A28 !important;
+    background-color: #173A28 !important;
+    border-color: #173A28 !important;
+}}
+.st-key-mode_nav button[kind="primary"] p,
+.st-key-mode_nav button[kind="primary"] span,
+.st-key-mode_nav button[data-testid="stBaseButton-primary"] p,
+.st-key-mode_nav button[data-testid="stBaseButton-primary"] span {{
+    color: #FFFFFF !important;
+}}
+.st-key-mode_nav button[kind="secondary"],
+.st-key-mode_nav button[data-testid="stBaseButton-secondary"] {{
+    background: #FCFBF8 !important;
+    background-color: #FCFBF8 !important;
+    border: 1.5px solid #BDD4C6 !important;
+    color: #1F4D36 !important;
+    box-shadow: 0 1px 4px rgba(22, 33, 27, 0.05) !important;
+}}
+.st-key-mode_nav button[kind="secondary"]:hover,
+.st-key-mode_nav button[data-testid="stBaseButton-secondary"]:hover {{
+    background: #EFF5F1 !important;
+    background-color: #EFF5F1 !important;
+    border-color: #1F4D36 !important;
+}}
+.st-key-mode_nav button[kind="secondary"] p,
+.st-key-mode_nav button[kind="secondary"] span,
+.st-key-mode_nav button[data-testid="stBaseButton-secondary"] p,
+.st-key-mode_nav button[data-testid="stBaseButton-secondary"] span {{
+    color: #1F4D36 !important;
 }}
 
 /* Elevated Control Panels */
@@ -863,99 +866,78 @@ html, body, h1, h2, h3, h4, p, li, label, input, textarea, button, td, th,
     padding: 0.14rem 0.48rem;
 }}
 
-/* P4 Benchmark Accuracy Comparison Card */
-.p4-card {{
-    background: var(--panel-soft);
+/* Temperature Sweep Curve Card */
+.sweep-card {{
+    background: var(--panel);
     border: 1px solid var(--border);
     border-radius: 6px;
-    padding: 0.82rem 1.05rem;
-    margin: -0.25rem 0 0.95rem 0;
+    padding: 1.05rem 1.25rem 0.9rem 1.25rem;
+    margin-bottom: 0.95rem;
 }}
-.p4-header {{
+.sweep-header {{
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    gap: 0.5rem;
+    gap: 0.6rem;
     flex-wrap: wrap;
-    margin-bottom: 0.58rem;
+    margin-bottom: 0.28rem;
 }}
-.p4-title {{
-    font-size: 0.84rem;
+.sweep-title {{
+    font-size: 0.95rem;
     font-weight: 600;
     color: var(--ink);
 }}
-.p4-note {{
-    font-size: 0.76rem;
-    color: var(--muted);
-}}
-.p4-rows {{
-    display: flex;
-    flex-direction: column;
-    gap: 0.42rem;
-}}
-.p4-row {{
-    display: grid;
-    grid-template-columns: minmax(185px, 1.35fr) 1.5fr auto;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0.36rem 0.55rem;
-    border-radius: 5px;
-    border: 1px solid transparent;
-}}
-.p4-row.active-lab {{
-    background: rgba(31, 77, 54, 0.06);
-    border-color: rgba(31, 77, 54, 0.24);
-}}
-.p4-row.active-synth {{
-    background: rgba(180, 83, 9, 0.06);
-    border-color: rgba(180, 83, 9, 0.26);
-}}
-.p4-label {{
-    font-size: 0.80rem;
-    color: var(--ink);
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    flex-wrap: wrap;
-}}
-.p4-row:not(.active-lab):not(.active-synth) .p4-label {{
-    color: var(--muted);
-}}
-.p4-active-tag {{
-    font-size: 0.68rem;
-    font-weight: 600;
-    padding: 0.06rem 0.38rem;
-    border-radius: 3px;
-    color: #FFFFFF;
-    background: #1F4D36;
-}}
-.p4-active-tag.amber {{
-    background: #B45309;
-}}
-.p4-track {{
-    height: 9px;
-    background: #EAECE6;
-    border-radius: 999px;
-    overflow: hidden;
-}}
-.p4-fill {{
-    height: 100%;
-    border-radius: 999px;
-}}
-.p4-metrics {{
+.sweep-badge {{
     font-family: var(--font-mono);
-    font-size: 0.76rem;
-    color: var(--ink);
-    white-space: nowrap;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--leaf);
+    background: #EFF5F1;
+    border: 1px solid #BDD4C6;
+    border-radius: 4px;
+    padding: 0.12rem 0.5rem;
 }}
-.p4-row:not(.active-lab):not(.active-synth) .p4-metrics {{
+.sweep-legend {{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem 1rem;
+    font-size: 0.77rem;
     color: var(--muted);
+    margin-bottom: 0.5rem;
 }}
-@media (max-width: 720px) {{
-    .p4-row {{
-        grid-template-columns: 1fr;
-        gap: 0.28rem;
-    }}
+.sweep-legend-item {{
+    display: inline-flex;
+    align-items: center;
+    gap: 0.34rem;
+}}
+.sweep-swatch-line {{
+    width: 16px;
+    height: 3px;
+    border-radius: 2px;
+    background: #1F4D36;
+    display: inline-block;
+}}
+.sweep-swatch-band {{
+    width: 14px;
+    height: 10px;
+    border-radius: 2px;
+    background: rgba(140, 178, 156, 0.36);
+    border: 1px solid rgba(140, 178, 156, 0.75);
+    display: inline-block;
+}}
+.sweep-swatch-dot {{
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #1F4D36;
+    border: 2px solid #FFFFFF;
+    box-shadow: 0 0 0 1.5px #1F4D36;
+    display: inline-block;
+}}
+.sweep-svg-wrap {{
+    width: 100%;
+    overflow: hidden;
 }}
 .ood-list {{
     margin: 0.48rem 0 0 1.15rem;
@@ -1457,6 +1439,258 @@ def _is_gas_activator(activator: str) -> bool:
     return act in {"CO2", "Steam"} or act.startswith("CO2")
 
 
+_SWEEP_TEMPS: tuple[int, ...] = (400, 500, 600, 700, 800, 900, 1000)
+
+
+@st.cache_data(show_spinner=False)
+def _get_temp_sweep_curve(
+    crop_name: str,
+    activator: str,
+    ratio: float,
+    carb_temp: int,
+    act_time: float,
+    n_doped: bool,
+    meas_temp: int,
+    level: int,
+    level2_items: tuple[tuple[str, float], ...],
+) -> list[dict[str, float]]:
+    """Sweep activation temperature across 400-1000 C while holding other inputs fixed."""
+    extra = dict(level2_items)
+    points: list[dict[str, float]] = []
+    for temp in _SWEEP_TEMPS:
+        sweep_inputs = {
+            "crop_name": crop_name,
+            "activator": activator,
+            "ratio": ratio,
+            "carb_temp": carb_temp,
+            "act_temp": temp,
+            "act_time": act_time,
+            "n_doped": n_doped,
+            "meas_temp": meas_temp,
+            **extra,
+        }
+        pred = ui_data.get_researcher_preview(sweep_inputs, level=level)
+        points.append(
+            {
+                "act_temp": float(temp),
+                "uptake": float(pred["uptake_mmol_g"]),
+                "ci80_low": float(pred["ci80_low"]),
+                "ci80_high": float(pred["ci80_high"]),
+            }
+        )
+    return points
+
+
+def _svg_monotone_segments(pts: list[tuple[float, float]]) -> list[str]:
+    """Convert ordered (x, y) points into overshoot-free cubic Bezier C commands."""
+    n = len(pts)
+    if n < 2:
+        return []
+    dx = [pts[i + 1][0] - pts[i][0] for i in range(n - 1)]
+    slopes = [
+        (pts[i + 1][1] - pts[i][1]) / dx[i] if abs(dx[i]) > 1e-9 else 0.0
+        for i in range(n - 1)
+    ]
+    tangents = [0.0] * n
+    tangents[0] = slopes[0]
+    tangents[-1] = slopes[-1]
+    for i in range(1, n - 1):
+        if slopes[i - 1] * slopes[i] <= 0.0:
+            tangents[i] = 0.0
+        else:
+            tangents[i] = 0.5 * (slopes[i - 1] + slopes[i])
+    for i in range(n - 1):
+        if abs(slopes[i]) < 1e-12:
+            tangents[i] = 0.0
+            tangents[i + 1] = 0.0
+        else:
+            a = tangents[i] / slopes[i]
+            b = tangents[i + 1] / slopes[i]
+            sq = a * a + b * b
+            if sq > 9.0:
+                tau = 3.0 / math.sqrt(sq)
+                tangents[i] = tau * a * slopes[i]
+                tangents[i + 1] = tau * b * slopes[i]
+    cmds: list[str] = []
+    for i in range(n - 1):
+        step = dx[i] / 3.0
+        cp1x = pts[i][0] + step
+        cp1y = pts[i][1] + tangents[i] * step
+        cp2x = pts[i + 1][0] - step
+        cp2y = pts[i + 1][1] - tangents[i + 1] * step
+        cmds.append(
+            f"C {cp1x:.1f},{cp1y:.1f} {cp2x:.1f},{cp2y:.1f} {pts[i + 1][0]:.1f},{pts[i + 1][1]:.1f}"
+        )
+    return cmds
+
+
+def _render_temp_sweep_card_html(
+    curve_pts: list[dict[str, float]],
+    selected_act_temp: int,
+    selected_uptake: float,
+    selected_ci_low: float,
+    selected_ci_high: float,
+) -> str:
+    """Build an editorial scientific SVG curve card for activation temperature sweep."""
+    vw, vh = 640.0, 248.0
+    pad_l, pad_r, pad_t, pad_b = 48.0, 22.0, 32.0, 36.0
+    plot_w = vw - pad_l - pad_r
+    plot_h = vh - pad_t - pad_b
+    x_min, x_max = float(_SWEEP_TEMPS[0]), float(_SWEEP_TEMPS[-1])
+
+    raw_min = min([p["ci80_low"] for p in curve_pts] + [selected_ci_low, selected_uptake])
+    raw_max = max([p["ci80_high"] for p in curve_pts] + [selected_ci_high, selected_uptake])
+    y_min = max(0.0, math.floor((raw_min - 0.15) * 2.0) / 2.0)
+    span_est = max(1.5, raw_max - y_min + 0.25)
+    y_step = 0.5 if span_est <= 2.6 else (1.0 if span_est <= 5.5 else 2.0)
+    y_max = y_min + math.ceil((raw_max + 0.2 - y_min) / y_step) * y_step
+    if y_max <= y_min:
+        y_max = y_min + 2.0
+
+    def sx(temp_val: float) -> float:
+        clamped = max(x_min, min(x_max, float(temp_val)))
+        return pad_l + ((clamped - x_min) / (x_max - x_min)) * plot_w
+
+    def sy(val: float) -> float:
+        clamped = max(y_min, min(y_max, float(val)))
+        return pad_t + (1.0 - (clamped - y_min) / (y_max - y_min)) * plot_h
+
+    svg_parts: list[str] = [
+        f"<svg viewBox='0 0 {int(vw)} {int(vh)}' xmlns='http://www.w3.org/2000/svg' "
+        "style='width:100%; height:auto; display:block;' role='img' "
+        "aria-label='กราฟแนวโน้มการดูดซับ CO2 ตามอุณหภูมิกระตุ้น 400 ถึง 1000 องศาเซลเซียส'>"
+    ]
+
+    # Horizontal gridlines and Y ticks
+    tick_val = y_min
+    while tick_val <= y_max + 1e-6:
+        yy = sy(tick_val)
+        is_base = abs(tick_val - y_min) < 1e-6
+        stroke_col = "#C5CAC1" if is_base else "#E8ECE6"
+        dash_attr = "" if is_base else " stroke-dasharray='3 3'"
+        svg_parts.append(
+            f"<line x1='{pad_l:.1f}' y1='{yy:.1f}' x2='{pad_l + plot_w:.1f}' y2='{yy:.1f}' "
+            f"stroke='{stroke_col}' stroke-width='1'{dash_attr}/>"
+        )
+        svg_parts.append(
+            f"<text x='{pad_l - 8:.1f}' y='{yy + 3.5:.1f}' text-anchor='end' "
+            "font-family='IBM Plex Mono, monospace' font-size='10.5' fill='#55615A'>"
+            f"{tick_val:.1f}</text>"
+        )
+        tick_val += y_step
+
+    # Y-axis unit label
+    svg_parts.append(
+        f"<text x='{pad_l:.1f}' y='{pad_t - 14:.1f}' text-anchor='start' "
+        "font-family='IBM Plex Mono, monospace' font-size='10' font-weight='600' fill='#55615A'>"
+        "mmol/g</text>"
+    )
+
+    # Vertical gridlines and X ticks
+    for temp in _SWEEP_TEMPS:
+        xx = sx(float(temp))
+        svg_parts.append(
+            f"<line x1='{xx:.1f}' y1='{pad_t:.1f}' x2='{xx:.1f}' y2='{pad_t + plot_h:.1f}' "
+            "stroke='#EEF0EB' stroke-width='1'/>"
+        )
+        label = f"{temp} °C" if temp == _SWEEP_TEMPS[-1] else f"{temp}"
+        svg_parts.append(
+            f"<text x='{xx:.1f}' y='{pad_t + plot_h + 18:.1f}' text-anchor='middle' "
+            "font-family='IBM Plex Mono, monospace' font-size='10.5' fill='#55615A'>"
+            f"{label}</text>"
+        )
+
+    # Shaded 80% prediction interval band
+    upper_xy = [(sx(p["act_temp"]), sy(p["ci80_high"])) for p in curve_pts]
+    lower_xy_rev = [(sx(p["act_temp"]), sy(p["ci80_low"])) for p in reversed(curve_pts)]
+    band_d = (
+        f"M {upper_xy[0][0]:.1f},{upper_xy[0][1]:.1f} "
+        + " ".join(_svg_monotone_segments(upper_xy))
+        + f" L {lower_xy_rev[0][0]:.1f},{lower_xy_rev[0][1]:.1f} "
+        + " ".join(_svg_monotone_segments(lower_xy_rev))
+        + " Z"
+    )
+    svg_parts.append(
+        f"<path d='{band_d}' fill='#8CB29C' fill-opacity='0.24' stroke='#8CB29C' "
+        "stroke-opacity='0.45' stroke-width='1'/>"
+    )
+
+    # Main uptake curve
+    line_xy = [(sx(p["act_temp"]), sy(p["uptake"])) for p in curve_pts]
+    line_d = f"M {line_xy[0][0]:.1f},{line_xy[0][1]:.1f} " + " ".join(_svg_monotone_segments(line_xy))
+    svg_parts.append(
+        f"<path d='{line_d}' fill='none' stroke='#1F4D36' stroke-width='2.6' "
+        "stroke-linecap='round' stroke-linejoin='round'/>"
+    )
+
+    # Sweep nodes & subtle value labels
+    for p, (px, py) in zip(curve_pts, line_xy):
+        t_val = int(p["act_temp"])
+        up_val = p["uptake"]
+        svg_parts.append(
+            f"<circle cx='{px:.1f}' cy='{py:.1f}' r='3.6' fill='#FFFFFF' "
+            "stroke='#1F4D36' stroke-width='1.8'>"
+            f"<title>{t_val} °C: {up_val:.2f} mmol/g (80% CI: {p['ci80_low']:.2f}–{p['ci80_high']:.2f})</title>"
+            "</circle>"
+        )
+        if abs(t_val - selected_act_temp) >= 55:
+            lbl_y = max(pad_t + 11.0, py - 9.0)
+            svg_parts.append(
+                f"<text x='{px:.1f}' y='{lbl_y:.1f}' text-anchor='middle' "
+                "font-family='IBM Plex Mono, monospace' font-size='9.5' font-weight='500' fill='#55615A'>"
+                f"{up_val:.2f}</text>"
+            )
+
+    # Vertical marker & highlighted dot at user's selected act_temp
+    sel_x = sx(float(selected_act_temp))
+    sel_y = sy(selected_uptake)
+    svg_parts.append(
+        f"<line x1='{sel_x:.1f}' y1='{pad_t:.1f}' x2='{sel_x:.1f}' y2='{pad_t + plot_h:.1f}' "
+        "stroke='#8C7238' stroke-width='1.5' stroke-dasharray='4 3' opacity='0.85'/>"
+    )
+    svg_parts.append(
+        f"<circle cx='{sel_x:.1f}' cy='{sel_y:.1f}' r='9.5' fill='#1F4D36' fill-opacity='0.16'/>"
+    )
+    svg_parts.append(
+        f"<circle cx='{sel_x:.1f}' cy='{sel_y:.1f}' r='5.2' fill='#1F4D36' "
+        "stroke='#FFFFFF' stroke-width='2'>"
+        f"<title>ค่าที่เลือก {selected_act_temp} °C: {selected_uptake:.2f} mmol/g</title>"
+        "</circle>"
+    )
+
+    # Callout pill for selected temperature (clamped inside plot bounds)
+    pill_text = f"{selected_act_temp} °C · {selected_uptake:.2f}"
+    pill_w = 96.0
+    pill_h = 20.0
+    pill_x = max(pad_l + 2.0, min(pad_l + plot_w - pill_w - 2.0, sel_x - pill_w / 2.0))
+    pill_y = sel_y - 31.0 if sel_y - pad_t >= 34.0 else sel_y + 13.0
+    svg_parts.append(
+        f"<rect x='{pill_x:.1f}' y='{pill_y:.1f}' width='{pill_w:.1f}' height='{pill_h:.1f}' "
+        "rx='4' fill='#1F4D36'/>"
+    )
+    svg_parts.append(
+        f"<text x='{pill_x + pill_w / 2.0:.1f}' y='{pill_y + 13.6:.1f}' text-anchor='middle' "
+        "font-family='IBM Plex Mono, monospace' font-size='10.2' font-weight='600' fill='#FFFFFF'>"
+        f"{pill_text}</text>"
+    )
+    svg_parts.append("</svg>")
+
+    return (
+        "<div class='sweep-card'>"
+        "<div class='sweep-header'>"
+        "<span class='sweep-title'>แนวโน้มการดูดซับ CO2 ตามอุณหภูมิกระตุ้น (400–1000 °C)</span>"
+        f"<span class='sweep-badge'>ค่าที่เลือก {selected_act_temp} °C → {selected_uptake:.2f} mmol/g</span>"
+        "</div>"
+        "<div class='sweep-legend'>"
+        "<span class='sweep-legend-item'><span class='sweep-swatch-line'></span>ค่าทำนาย (mmol/g)</span>"
+        "<span class='sweep-legend-item'><span class='sweep-swatch-band'></span>ช่วงทำนาย 80%</span>"
+        f"<span class='sweep-legend-item'><span class='sweep-swatch-dot'></span>สภาวะปัจจุบัน ({selected_act_temp} °C)</span>"
+        "</div>"
+        f"<div class='sweep-svg-wrap'>{''.join(svg_parts)}</div>"
+        "</div>"
+    )
+
+
 def _filter_shap_items(shap_items: list[dict]) -> list[dict]:
     filtered: list[dict] = []
     for item in shap_items:
@@ -1599,7 +1833,7 @@ def _render_researcher_predict_tab() -> None:
             if is_gas_act:
                 st.caption("สารกระตุ้นแบบแก๊ส (CO2 / Steam) ไม่ใช้อัตราส่วนสารเคมีต่อชีวมวล (ใช้ค่า 0.0)")
             else:
-                st.number_input(
+                st.slider(
                     "อัตราส่วนสารกระตุ้นต่อชีวมวล (โดยน้ำหนัก)",
                     min_value=0.5,
                     max_value=4.5,
@@ -1609,7 +1843,7 @@ def _render_researcher_predict_tab() -> None:
                     on_change=_on_researcher_input_change,
                     help="อัตราส่วนน้ำหนักสารกระตุ้นต่อชีวมวลตั้งต้น (เช่น 2.5 คือสารกระตุ้น 2.5 ส่วนต่อชีวมวล 1 ส่วน) หากสูงเกินไปอาจกัดกร่อนผนังรูพรุน",
                 )
-            st.number_input(
+            st.slider(
                 "อุณหภูมิคาร์บอไนซ์ (°C)",
                 min_value=300,
                 max_value=700,
@@ -1619,7 +1853,7 @@ def _render_researcher_predict_tab() -> None:
                 on_change=_on_researcher_input_change,
                 help="อุณหภูมิเผาขั้นแรกเพื่อเปลี่ยนชีวมวลเป็นถ่านตั้งต้น ควรต่ำกว่าอุณหภูมิกระตุ้น",
             )
-            st.number_input(
+            st.slider(
                 "อุณหภูมิกระตุ้น (°C)",
                 min_value=400,
                 max_value=950,
@@ -1629,7 +1863,7 @@ def _render_researcher_predict_tab() -> None:
                 on_change=_on_researcher_input_change,
                 help="อุณหภูมิในขั้นตอนเผากระตุ้นเพื่อเปิดรูพรุน (เป็นปัจจัยหลักที่กำหนดขนาดรูพรุนและพื้นที่ผิว)",
             )
-            st.number_input(
+            st.slider(
                 "เวลากระตุ้น (ชั่วโมง)",
                 min_value=0.5,
                 max_value=4.0,
@@ -1642,7 +1876,7 @@ def _render_researcher_predict_tab() -> None:
             st.radio(
                 "อุณหภูมิวัดการดูดซับ CO2 (1 bar)",
                 options=[25, 0],
-                format_func=lambda t: f"{t} °C ({'อุณหภูมิห้อง 298 K' if t == 25 else 'อ่างน้ำแข็ง 273 K'})",
+                format_func=lambda t: "25 °C (อุณหภูมิห้อง 298 K)" if t == 25 else f"{t} °C (273 K)",
                 horizontal=True,
                 key="res_meas_temp",
                 on_change=_on_researcher_input_change,
@@ -1716,7 +1950,7 @@ def _render_researcher_predict_tab() -> None:
         )
         ci_tip = _tooltip_html(
             "ช่วงทำนาย 80% (Prediction Interval)",
-            "ช่วงค่าที่คาดว่าผลการทดลองจริงจะตกอยู่ในช่วงนี้ เพื่อแสดงความไม่แน่นอนของคำทำนาย (เมื่อทดสอบกับบทความใหม่ปี 2026 ช่วงนี้ครอบคลุมค่าจริงได้ราว 52–55%)",
+            "ช่วงค่าที่คาดว่าผลการทดลองจริงจะตกอยู่ในช่วงนี้ เพื่อแสดงความไม่แน่นอนของคำทำนาย (จากการตรวจสอบนอกชุดฝึก ช่วงนี้ครอบคลุมค่าจริงได้ราว 52–55%)",
             align="left",
         )
         st.markdown(
@@ -1769,14 +2003,6 @@ def _render_researcher_predict_tab() -> None:
             align="right",
         )
 
-        is_lab_mode = res.get("model_level") == 2
-        lab_row_cls = "p4-row active-lab" if is_lab_mode else "p4-row"
-        synth_row_cls = "p4-row active-synth" if not is_lab_mode else "p4-row"
-        lab_badge = "<span class='p4-active-tag'>ใช้งานอยู่</span>" if is_lab_mode else ""
-        synth_badge = "<span class='p4-active-tag amber'>ใช้งานอยู่</span>" if not is_lab_mode else ""
-        lab_fill = "#1F4D36" if is_lab_mode else "#8DA598"
-        synth_fill = "#B45309" if not is_lab_mode else "#CFA178"
-
         st.markdown(
             f"<div class='conf-banner' style='background:{pal['bg']}; border:1px solid {pal['border']}; border-left:4px solid {pal['color']};'>"
             "<div class='conf-header'>"
@@ -1784,24 +2010,6 @@ def _render_researcher_predict_tab() -> None:
             f"<span class='conf-dist'>{range_tip_html}</span>"
             "</div>"
             f"{reasons_block}"
-            "</div>"
-            "<div class='p4-card'>"
-            "<div class='p4-header'>"
-            "<span class='p4-title'>ทดสอบกับบทความใหม่ปี 2026 (P4 Benchmark)</span>"
-            "<span class='p4-note'>ใช้คัดกรองก่อนทดลอง ไม่ใช่แทนการวัดจริง</span>"
-            "</div>"
-            "<div class='p4-rows'>"
-            f"<div class='{lab_row_cls}'>"
-            f"<div class='p4-label'>มีผลแล็บ (BET / รูพรุน){lab_badge}</div>"
-            f"<div class='p4-track'><div class='p4-fill' style='width:53%; background:{lab_fill};'></div></div>"
-            "<div class='p4-metrics'>R² = 0.53 · MAE 1.04 mmol/g</div>"
-            "</div>"
-            f"<div class='{synth_row_cls}'>"
-            f"<div class='p4-label'>ไม่มีผลแล็บ (สภาวะสังเคราะห์){synth_badge}</div>"
-            f"<div class='p4-track'><div class='p4-fill' style='width:24%; background:{synth_fill};'></div></div>"
-            "<div class='p4-metrics'>R² = 0.24 · MAE 1.35 mmol/g</div>"
-            "</div>"
-            "</div>"
             "</div>",
             unsafe_allow_html=True,
         )
@@ -1844,6 +2052,29 @@ def _render_researcher_predict_tab() -> None:
             f"{''.join(bar_rows)}"
             f"<ul class='shap-bullets'>{''.join(bullet_rows)}</ul>"
             "</div>",
+            unsafe_allow_html=True,
+        )
+
+        level2_items = tuple(sorted((k, float(v)) for k, v in level2_inputs.items()))
+        sweep_pts = _get_temp_sweep_curve(
+            crop_name=str(inputs["crop_name"]),
+            activator=str(inputs["activator"]),
+            ratio=float(inputs["ratio"]),
+            carb_temp=int(inputs["carb_temp"]),
+            act_time=float(inputs["act_time"]),
+            n_doped=bool(inputs["n_doped"]),
+            meas_temp=int(inputs["meas_temp"]),
+            level=int(selected_level),
+            level2_items=level2_items,
+        )
+        st.markdown(
+            _render_temp_sweep_card_html(
+                curve_pts=sweep_pts,
+                selected_act_temp=int(inputs["act_temp"]),
+                selected_uptake=float(uptake),
+                selected_ci_low=float(ci_low),
+                selected_ci_high=float(ci_high),
+            ),
             unsafe_allow_html=True,
         )
 
@@ -1950,7 +2181,7 @@ def _render_researcher_recommend_tab() -> None:
             rec_meas_temp = st.radio(
                 "อุณหภูมิวัดผลอ้างอิง",
                 options=[25, 0],
-                format_func=lambda t: f"{t} °C ({'อุณหภูมิห้อง 298 K' if t == 25 else '0 °C / 273 K'})",
+                format_func=lambda t: "25 °C (อุณหภูมิห้อง 298 K)" if t == 25 else f"{t} °C (273 K)",
                 horizontal=True,
                 key="res_rec_meas_temp",
                 help="เลือกอุณหภูมิอ้างอิงสำหรับเปรียบเทียบค่าทำนายการดูดซับ CO2 (25 °C สำหรับใช้งานจริง หรือ 0 °C สำหรับเทียบงานวิจัย)",
@@ -2269,6 +2500,17 @@ def _render_benchmark_tab() -> None:
         )
 
 
+def _switch_mode(target_mode: str) -> None:
+    current = st.session_state.get("active_mode", MODE_PREDICT)
+    if current == target_mode:
+        return
+    if current == MODE_PREDICT:
+        _backup_widget_state("_predict_state_backup", _PREDICT_WIDGET_KEYS)
+    else:
+        _backup_widget_state("_recommend_state_backup", _RECOMMEND_WIDGET_KEYS)
+    st.session_state["active_mode"] = target_mode
+
+
 def main() -> None:
     st.set_page_config(
         page_title="ระบบคัดกรองถ่านกัมมันต์ดูดซับ CO2",
@@ -2278,15 +2520,30 @@ def main() -> None:
     _inject_styles()
     _render_masthead()
 
-    with st.container(key="mode_switcher"):
-        active_mode = st.radio(
-            "เลือกรูปแบบการใช้งาน",
-            options=[MODE_PREDICT, MODE_RECOMMEND],
-            horizontal=True,
-            label_visibility="collapsed",
-            key="app_mode",
-            help="สลับระหว่างโหมดทำนายและโหมดแนะนำสภาวะสังเคราะห์",
-        )
+    if "active_mode" not in st.session_state:
+        st.session_state["active_mode"] = MODE_PREDICT
+    active_mode = st.session_state["active_mode"]
+
+    with st.container(key="mode_nav"):
+        col_m1, col_m2 = st.columns(2, gap="small")
+        with col_m1:
+            st.button(
+                MODE_PREDICT,
+                key="mode_btn_predict",
+                type="primary" if active_mode == MODE_PREDICT else "secondary",
+                use_container_width=True,
+                on_click=_switch_mode,
+                args=(MODE_PREDICT,),
+            )
+        with col_m2:
+            st.button(
+                MODE_RECOMMEND,
+                key="mode_btn_recommend",
+                type="primary" if active_mode == MODE_RECOMMEND else "secondary",
+                use_container_width=True,
+                on_click=_switch_mode,
+                args=(MODE_RECOMMEND,),
+            )
 
     if active_mode == MODE_PREDICT:
         _render_researcher_predict_tab()
