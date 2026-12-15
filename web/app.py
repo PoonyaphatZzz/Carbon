@@ -1214,6 +1214,219 @@ button[data-testid="stBaseButton-primary"] span,
     color: #FFFFFF !important;
     font-weight: 600 !important;
 }}
+.st-key-pred_run_btn {{
+    margin-top: 0.65rem;
+}}
+.st-key-pred_run_btn button,
+.st-key-pred_run_btn [data-testid="stButton"] button,
+.st-key-pred_run_btn button[kind="primary"],
+.st-key-pred_run_btn button[data-testid="stBaseButton-primary"] {{
+    width: 100% !important;
+    min-height: 2.75rem !important;
+    padding: 0.55rem 0.9rem !important;
+    border-radius: 6px !important;
+    background: #1F4D36 !important;
+    background-color: #1F4D36 !important;
+    border: 1px solid #1F4D36 !important;
+    color: #FFFFFF !important;
+    box-shadow: 0 2px 8px rgba(31, 77, 54, 0.18) !important;
+}}
+.st-key-pred_run_btn button:hover,
+.st-key-pred_run_btn [data-testid="stButton"] button:hover {{
+    background: #163827 !important;
+    background-color: #163827 !important;
+    border-color: #163827 !important;
+    color: #FFFFFF !important;
+}}
+.st-key-pred_run_btn button *,
+.st-key-pred_run_btn button p,
+.st-key-pred_run_btn button span {{
+    color: #FFFFFF !important;
+    font-weight: 600 !important;
+    font-size: 0.96rem !important;
+    line-height: 1.3 !important;
+    white-space: normal !important;
+    text-align: center !important;
+}}
+
+/* Predict Empty-State Card */
+.result-empty-card {{
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--leaf);
+    border-radius: 6px;
+    padding: 1.45rem 1.5rem;
+    margin-bottom: 0.95rem;
+}}
+.result-empty-badge {{
+    display: inline-flex;
+    align-items: center;
+    gap: 0.38rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--leaf);
+    background: #EFF5F1;
+    border: 1px solid #BDD4C6;
+    border-radius: 4px;
+    padding: 0.18rem 0.58rem;
+    margin-bottom: 0.7rem;
+}}
+.result-empty-title {{
+    font-family: 'Prompt', 'IBM Plex Sans Thai', sans-serif;
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: var(--ink);
+    line-height: 1.38;
+    margin: 0 0 0.45rem 0;
+}}
+.result-empty-desc {{
+    font-size: 0.89rem;
+    color: var(--muted);
+    line-height: 1.6;
+    margin: 0 0 0.95rem 0;
+}}
+.result-empty-list {{
+    list-style: none;
+    margin: 0;
+    padding: 0.8rem 0.95rem;
+    background: var(--paper);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    display: grid;
+    gap: 0.42rem;
+    font-size: 0.84rem;
+    color: var(--ink);
+    line-height: 1.48;
+}}
+.result-empty-list li {{
+    display: flex;
+    align-items: flex-start;
+    gap: 0.48rem;
+}}
+.result-empty-dot {{
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--leaf);
+    margin-top: 0.46rem;
+    flex-shrink: 0;
+}}
+
+/* Result Entrance Animations (A/B keyframes replay reliably on click) */
+@keyframes resultRevealA {{
+    0% {{
+        opacity: 0;
+        transform: translateY(10px);
+    }}
+    100% {{
+        opacity: 1;
+        transform: translateY(0);
+    }}
+}}
+@keyframes resultRevealB {{
+    0% {{
+        opacity: 0;
+        transform: translateY(10px);
+    }}
+    100% {{
+        opacity: 1;
+        transform: translateY(0);
+    }}
+}}
+@keyframes resultSheetPulseA {{
+    0% {{
+        border-right-color: #1F4D36;
+        border-bottom-color: #1F4D36;
+        border-left-color: #1F4D36;
+        box-shadow: 0 0 0 0 rgba(31, 77, 54, 0.28), 0 6px 18px rgba(31, 77, 54, 0.12);
+    }}
+    45% {{
+        border-right-color: rgba(31, 77, 54, 0.45);
+        border-bottom-color: rgba(31, 77, 54, 0.45);
+        border-left-color: rgba(31, 77, 54, 0.45);
+        box-shadow: 0 0 0 6px rgba(31, 77, 54, 0.08), 0 4px 14px rgba(31, 77, 54, 0.08);
+    }}
+    100% {{
+        border-right-color: var(--border);
+        border-bottom-color: var(--border);
+        border-left-color: var(--border);
+        box-shadow: 0 0 0 0 rgba(31, 77, 54, 0);
+    }}
+}}
+@keyframes resultSheetPulseB {{
+    0% {{
+        border-right-color: #1F4D36;
+        border-bottom-color: #1F4D36;
+        border-left-color: #1F4D36;
+        box-shadow: 0 0 0 0 rgba(31, 77, 54, 0.28), 0 6px 18px rgba(31, 77, 54, 0.12);
+    }}
+    45% {{
+        border-right-color: rgba(31, 77, 54, 0.45);
+        border-bottom-color: rgba(31, 77, 54, 0.45);
+        border-left-color: rgba(31, 77, 54, 0.45);
+        box-shadow: 0 0 0 6px rgba(31, 77, 54, 0.08), 0 4px 14px rgba(31, 77, 54, 0.08);
+    }}
+    100% {{
+        border-right-color: var(--border);
+        border-bottom-color: var(--border);
+        border-left-color: var(--border);
+        box-shadow: 0 0 0 0 rgba(31, 77, 54, 0);
+    }}
+}}
+.result-reveal-a {{
+    animation: resultRevealA 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+    will-change: opacity, transform;
+}}
+.result-reveal-b {{
+    animation: resultRevealB 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+    will-change: opacity, transform;
+}}
+.result-sheet.result-reveal-a {{
+    animation:
+        resultRevealA 0.42s cubic-bezier(0.22, 1, 0.36, 1) both,
+        resultSheetPulseA 0.7s ease-out both;
+}}
+.result-sheet.result-reveal-b {{
+    animation:
+        resultRevealB 0.42s cubic-bezier(0.22, 1, 0.36, 1) both,
+        resultSheetPulseB 0.7s ease-out both;
+}}
+.conf-banner.result-reveal-a,
+.conf-banner.result-reveal-b {{
+    animation-delay: 0.04s;
+}}
+.shap-panel.result-reveal-a,
+.shap-panel.result-reveal-b {{
+    animation-delay: 0.08s;
+}}
+.sweep-card.result-reveal-a,
+.sweep-card.result-reveal-b {{
+    animation-delay: 0.12s;
+}}
+.table-wrap.result-reveal-a,
+.table-wrap.result-reveal-b {{
+    animation-delay: 0.05s;
+}}
+@media (prefers-reduced-motion: reduce) {{
+    .result-reveal-a,
+    .result-reveal-b,
+    .result-sheet.result-reveal-a,
+    .result-sheet.result-reveal-b,
+    .conf-banner.result-reveal-a,
+    .conf-banner.result-reveal-b,
+    .shap-panel.result-reveal-a,
+    .shap-panel.result-reveal-b,
+    .sweep-card.result-reveal-a,
+    .sweep-card.result-reveal-b,
+    .table-wrap.result-reveal-a,
+    .table-wrap.result-reveal-b {{
+        animation: none !important;
+        animation-delay: 0s !important;
+        opacity: 1 !important;
+        transform: none !important;
+        will-change: auto !important;
+    }}
+}}
 
 [data-testid="stDownloadButton"] button {{
     background: var(--leaf) !important;
@@ -1552,6 +1765,58 @@ button[data-testid="stBaseButton-primary"] span,
         max-width: 68vw;
         font-size: 0.72rem;
     }}
+    .st-key-pred_run_btn {{
+        margin-top: 0.45rem;
+    }}
+    .st-key-pred_run_btn button,
+    .st-key-pred_run_btn [data-testid="stButton"] button,
+    .st-key-pred_run_btn button[kind="primary"],
+    .st-key-pred_run_btn button[data-testid="stBaseButton-primary"] {{
+        width: 100% !important;
+        min-height: 2.45rem !important;
+        padding: 0.42rem 0.5rem !important;
+        background: #1F4D36 !important;
+        background-color: #1F4D36 !important;
+        border-color: #1F4D36 !important;
+        color: #FFFFFF !important;
+    }}
+    .st-key-pred_run_btn button *,
+    .st-key-pred_run_btn button p,
+    .st-key-pred_run_btn button span {{
+        color: #FFFFFF !important;
+        font-size: 0.80rem !important;
+        font-weight: 600 !important;
+        line-height: 1.25 !important;
+        white-space: normal !important;
+        text-align: center !important;
+    }}
+    .result-empty-card {{
+        padding: 0.8rem 0.7rem;
+        margin-bottom: 0.6rem;
+    }}
+    .result-empty-badge {{
+        font-size: 0.70rem;
+        padding: 0.14rem 0.45rem;
+        margin-bottom: 0.45rem;
+    }}
+    .result-empty-title {{
+        font-size: 0.92rem;
+        margin-bottom: 0.32rem;
+    }}
+    .result-empty-desc {{
+        font-size: 0.76rem;
+        line-height: 1.45;
+        margin-bottom: 0.6rem;
+    }}
+    .result-empty-list {{
+        padding: 0.55rem 0.6rem;
+        gap: 0.3rem;
+        font-size: 0.73rem;
+        line-height: 1.38;
+    }}
+    .result-empty-dot {{
+        margin-top: 0.36rem;
+    }}
     [data-testid="stDownloadButton"] button {{
         min-height: 38px !important;
         padding: 0.4rem 0.5rem !important;
@@ -1856,6 +2121,7 @@ def _render_temp_sweep_card_html(
     selected_ci_low: float,
     selected_ci_high: float,
     lang: str = "th",
+    anim_cls: str = "",
 ) -> str:
     """Build an editorial scientific SVG curve card for activation temperature sweep."""
     is_en = lang == "en"
@@ -2026,8 +2292,9 @@ def _render_temp_sweep_card_html(
         leg_pi = "ช่วงทำนาย 80%"
         leg_cur = f"สภาวะปัจจุบัน ({selected_act_temp} °C)"
 
+    card_cls = f"sweep-card {anim_cls}".strip()
     return (
-        "<div class='sweep-card'>"
+        f"<div class='{card_cls}'>"
         "<div class='sweep-header'>"
         f"<span class='sweep-title'>{html.escape(title_txt)}</span>"
         f"<span class='sweep-badge'>{html.escape(badge_txt)}</span>"
@@ -2039,6 +2306,109 @@ def _render_temp_sweep_card_html(
         "</div>"
         f"<div class='sweep-svg-wrap'>{''.join(svg_parts)}</div>"
         "</div>"
+    )
+
+
+def _anim_reveal_class(nonce_key: str) -> str:
+    """Return alternating CSS animation class name from session nonce."""
+    nonce = int(st.session_state.get(nonce_key, 0))
+    if nonce <= 0:
+        return ""
+    return "result-reveal-a" if (nonce % 2 == 1) else "result-reveal-b"
+
+
+def _mobile_result_bar_html(
+    title_html: str,
+    subtitle_text: str,
+    link_href: str,
+    link_label: str,
+    idle: bool = False,
+) -> str:
+    """Build responsive fixed bottom summary/prompt bar for small screens."""
+    bar_cls = "mobile-result-bar mobile-result-bar-idle" if idle else "mobile-result-bar"
+    return (
+        "<style>"
+        ".mobile-result-bar{display:none;}"
+        "@media (max-width: 640px){"
+        ".mobile-result-bar{display:flex; position:fixed; left:0; right:0; bottom:0; z-index:999990;"
+        "align-items:center; justify-content:space-between; gap:0.6rem;"
+        "padding:0.55rem 0.9rem calc(0.55rem + env(safe-area-inset-bottom));"
+        "background:#23533A; color:#FFFFFF; box-shadow:0 -4px 14px rgba(0,0,0,0.18);"
+        "font-size:0.82rem; line-height:1.3;}"
+        ".mobile-result-bar .mrb-num{font-size:1.25rem; font-weight:700; font-family:monospace;}"
+        ".mobile-result-bar .mrb-sub{opacity:0.88; font-size:0.74rem; color:#FFFFFF;}"
+        ".mobile-result-bar a{color:#FFFFFF !important; text-decoration:underline; white-space:nowrap; font-weight:600;}"
+        "[data-testid='stMainBlockContainer']{padding-bottom:5.5rem !important;}"
+        "}"
+        "</style>"
+        f"<div class='{bar_cls}'>"
+        "<div style='color:#FFFFFF;'>"
+        f"<div style='color:#FFFFFF;'>{title_html}</div>"
+        f"<div class='mrb-sub'>{html.escape(subtitle_text)}</div>"
+        "</div>"
+        f"<a href='{html.escape(link_href)}'>{html.escape(link_label)}</a>"
+        "</div>"
+    )
+
+
+def _render_predict_empty_state(lang: str = "th") -> None:
+    """Render cohesive initial empty-state card and mobile bottom prompt before Start is clicked."""
+    is_en = lang == "en"
+    if is_en:
+        badge_txt = "Ready to Predict"
+        title_txt = "Adjust Parameters & Start Prediction"
+        desc_txt = (
+            "Set biomass feedstock, activating agent, synthesis temperatures, and optional lab "
+            "characterization on the left, then click «Start Prediction» to compute the model forecast."
+        )
+        items = (
+            "Predicted CO2 uptake (mmol/g & mg/g) with 80% Prediction Interval",
+            "Training Range Check & reliability assessment",
+            "SHAP feature attributions & activation temperature curve (400–1000 °C)",
+            "Downloadable PDF screening report & CSV table",
+        )
+        mrb_title = "<strong>Ready to Predict</strong>"
+        mrb_sub = "Adjust parameters above, then tap «Start Prediction»"
+        mrb_link = "Go to Start ↑"
+    else:
+        badge_txt = "พร้อมทำนายผล"
+        title_txt = "ปรับสภาวะการผลิตแล้วกดเริ่มทำนายผล"
+        desc_txt = (
+            "เลือกชีวมวล สารกระตุ้น อุณหภูมิการผลิต และผลแล็บ (ถ้ามี) ที่คอลัมน์ด้านซ้าย "
+            "จากนั้นกดปุ่ม «เริ่มทำนายผล» เพื่อคำนวณผลลัพธ์"
+        )
+        items = (
+            "ค่าทำนายการดูดซับ CO2 (mmol/g และ mg/g) พร้อมช่วงทำนาย 80%",
+            "ตรวจสอบขอบเขตข้อมูลฝึก (Range Check) และระดับความน่าเชื่อถือ",
+            "การอธิบายผลรายตัวแปร (SHAP) และกราฟแนวโน้มตามอุณหภูมิ (400–1000 °C)",
+            "ดาวน์โหลดรายงาน PDF และตารางสรุปผล CSV",
+        )
+        mrb_title = "<strong>พร้อมทำนายผล</strong>"
+        mrb_sub = "ปรับค่าด้านบน แล้วกดปุ่ม «เริ่มทำนายผล»"
+        mrb_link = "ไปที่ปุ่ม ↑"
+
+    items_html = "".join(
+        f"<li><span class='result-empty-dot' aria-hidden='true'></span><span>{html.escape(it)}</span></li>"
+        for it in items
+    )
+    st.markdown(
+        "<div class='result-empty-card' id='res-empty'>"
+        f"<div class='result-empty-badge'>{html.escape(badge_txt)}</div>"
+        f"<div class='result-empty-title'>{html.escape(title_txt)}</div>"
+        f"<div class='result-empty-desc'>{html.escape(desc_txt)}</div>"
+        f"<ul class='result-empty-list'>{items_html}</ul>"
+        "</div>",
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        _mobile_result_bar_html(
+            title_html=mrb_title,
+            subtitle_text=mrb_sub,
+            link_href="#pred-start",
+            link_label=mrb_link,
+            idle=True,
+        ),
+        unsafe_allow_html=True,
     )
 
 
@@ -2147,10 +2517,10 @@ def _render_researcher_predict_tab(lang: str = "th") -> None:
                 key="res_preset",
                 on_change=_on_researcher_preset_change,
                 help=(
-                    "Select a pre-configured experimental condition to preview results immediately, "
-                    "or adjust the parameters below for custom testing."
+                    "Select a pre-configured experimental condition to populate parameters, "
+                    "or adjust the values below before clicking Start Prediction."
                     if is_en
-                    else "เลือกสภาวะทดลองตัวอย่างที่ตั้งค่าไว้ล่วงหน้าเพื่อดูผลทันที หรือปรับค่าด้านล่างเพื่อทดสอบตัวแปรเอง"
+                    else "เลือกสภาวะทดลองตัวอย่างที่ตั้งค่าไว้ล่วงหน้าเพื่อเติมค่าอัตโนมัติ หรือปรับค่าด้านล่างก่อนกดปุ่มเริ่มทำนายผล"
                 ),
             )
         with p2:
@@ -2224,7 +2594,7 @@ def _render_researcher_predict_tab(lang: str = "th") -> None:
             )
 
             st.markdown(
-                f"<div class='step-header'>{'3. Synthesis & Adsorption Conditions' if is_en else '3. สภาวะการเผาและวัดผล'}</div>",
+                f"<div class='step-header' id='pred-start'>{'3. Synthesis & Adsorption Conditions' if is_en else '3. สภาวะการเผาและวัดผล'}</div>",
                 unsafe_allow_html=True,
             )
             is_gas_act = _is_gas_activator(str(st.session_state.get("res_activator", "")))
@@ -2422,9 +2792,15 @@ def _render_researcher_predict_tab(lang: str = "th") -> None:
                     ):
                         if val is not None and val > 0:
                             level2_inputs[key_name] = float(val)
-                    # Filled after the prediction runs so the user sees the effect right under the inputs
+                    # Filled after checking prediction state so the user sees accurate model status under the inputs
                     lab_status = st.empty()
             selected_level = 2 if (has_lab_data and any(level2_inputs.get(k) for k in ("S_BET", "V_micro", "V_total"))) else 1
+            run_clicked = st.button(
+                "Start Prediction" if is_en else "เริ่มทำนายผล",
+                type="primary",
+                key="pred_run_btn",
+                use_container_width=True,
+            )
 
     effective_ratio = 0.0 if is_gas_act else float(st.session_state.get("res_ratio", 2.5))
     inputs = {
@@ -2438,32 +2814,121 @@ def _render_researcher_predict_tab(lang: str = "th") -> None:
         "meas_temp": int(st.session_state["res_meas_temp"]),
         **level2_inputs,
     }
+    current_params = {
+        **inputs,
+        "level": int(selected_level),
+    }
     _backup_widget_state("_predict_state_backup", _PREDICT_WIDGET_KEYS)
-    res = ui_data.get_researcher_preview(inputs, level=int(selected_level), lang=lang)
-
-    if lab_status is not None:
-        res_range = f"{res['ci80_low']:.2f}–{res['ci80_high']:.2f}"
-        if int(selected_level) == 2:
-            lab_status.success(
-                (
-                    f"Lab-data model active · Predicted uptake {res['uptake_mmol_g']:.2f} mmol/g "
-                    f"(80% Prediction Interval {res_range})"
-                    if is_en
-                    else f"ใช้โหมดมีผลแล็บแล้ว · ค่าทำนายตอนนี้ {res['uptake_mmol_g']:.2f} mmol/g "
-                    f"(ช่วงทำนาย 80% {res_range})"
-                ),
-                icon="✅",
-            )
-        else:
-            lab_status.caption(
-                f"No S_BET, V_micro, or V_total entered yet — still using the synthesis-only model until at least one pore value is provided "
-                f"(current prediction {res['uptake_mmol_g']:.2f} mmol/g)."
-                if is_en
-                else "ยังไม่ได้กรอกค่า S_BET, V_micro หรือ V_total — ระบบยังคงใช้โหมดสภาวะการผลิตล้วนจนกว่าจะกรอกอย่างน้อย 1 ค่า "
-                f"(ค่าทำนายตอนนี้ {res['uptake_mmol_g']:.2f} mmol/g)"
-            )
 
     with col_out:
+        if run_clicked:
+            st.session_state["pred_anim_nonce"] = int(st.session_state.get("pred_anim_nonce", 0)) + 1
+            with st.spinner(
+                "Calculating CO2 uptake and SHAP attributions…"
+                if is_en
+                else "กำลังคำนวณค่าการดูดซับ CO2 และคำอธิบาย SHAP…"
+            ):
+                res = ui_data.get_researcher_preview(inputs, level=int(selected_level), lang=lang)
+            st.session_state["pred_last_result"] = {
+                "params": dict(current_params),
+                "lang": lang,
+                "inputs": dict(inputs),
+                "level": int(selected_level),
+                "level2_inputs": dict(level2_inputs),
+                "res": res,
+            }
+
+        last_res = st.session_state.get("pred_last_result")
+        if last_res is None:
+            if lab_status is not None:
+                if int(selected_level) == 2:
+                    lab_status.info(
+                        "Lab-data model ready — click «Start Prediction» to calculate uptake and 80% prediction interval."
+                        if is_en
+                        else "พร้อมใช้โหมดมีผลแล็บ — กดปุ่ม «เริ่มทำนายผล» เพื่อคำนวณค่าการดูดซับและช่วงทำนาย 80%"
+                    )
+                else:
+                    lab_status.caption(
+                        "No S_BET, V_micro, or V_total entered yet — prediction will use the synthesis-only model until at least one pore value is provided."
+                        if is_en
+                        else "ยังไม่ได้กรอกค่า S_BET, V_micro หรือ V_total — ระบบจะใช้โหมดสภาวะการผลิตล้วนจนกว่าจะกรอกอย่างน้อย 1 ค่า"
+                    )
+            _render_predict_empty_state(lang=lang)
+            return
+
+        saved_params = last_res["params"]
+        saved_inputs = last_res["inputs"]
+        saved_level = int(last_res.get("level", saved_params.get("level", 1)))
+        saved_l2 = dict(last_res.get("level2_inputs", {}))
+        if last_res.get("lang") != lang:
+            with st.spinner(
+                "Updating prediction results…"
+                if is_en
+                else "กำลังอัปเดตผลทำนายตามภาษาที่เลือก…"
+            ):
+                refreshed_res = ui_data.get_researcher_preview(
+                    saved_inputs,
+                    level=saved_level,
+                    lang=lang,
+                )
+            last_res = {
+                "params": saved_params,
+                "lang": lang,
+                "inputs": saved_inputs,
+                "level": saved_level,
+                "level2_inputs": saved_l2,
+                "res": refreshed_res,
+            }
+            st.session_state["pred_last_result"] = last_res
+
+        res = last_res["res"]
+        inputs_changed = saved_params != current_params
+
+        if lab_status is not None:
+            if inputs_changed:
+                if int(selected_level) == 2:
+                    lab_status.info(
+                        "Lab-data model ready with updated values — click «Start Prediction» to recalculate."
+                        if is_en
+                        else "พร้อมใช้โหมดมีผลแล็บตามค่าที่อัปเดต — กดปุ่ม «เริ่มทำนายผล» เพื่อคำนวณผลลัพธ์ใหม่"
+                    )
+                else:
+                    lab_status.caption(
+                        "No S_BET, V_micro, or V_total entered yet — click «Start Prediction» to run with the synthesis-only model."
+                        if is_en
+                        else "ยังไม่ได้กรอกค่า S_BET, V_micro หรือ V_total — กดปุ่ม «เริ่มทำนายผล» เพื่อคำนวณด้วยโหมดสภาวะการผลิตล้วน"
+                    )
+            else:
+                res_range = f"{res['ci80_low']:.2f}–{res['ci80_high']:.2f}"
+                if saved_level == 2:
+                    lab_status.success(
+                        (
+                            f"Lab-data model active · Predicted uptake {res['uptake_mmol_g']:.2f} mmol/g "
+                            f"(80% Prediction Interval {res_range})"
+                            if is_en
+                            else f"ใช้โหมดมีผลแล็บแล้ว · ค่าทำนายตอนนี้ {res['uptake_mmol_g']:.2f} mmol/g "
+                            f"(ช่วงทำนาย 80% {res_range})"
+                        ),
+                        icon="✅",
+                    )
+                else:
+                    lab_status.caption(
+                        f"No S_BET, V_micro, or V_total entered yet — still using the synthesis-only model until at least one pore value is provided "
+                        f"(current prediction {res['uptake_mmol_g']:.2f} mmol/g)."
+                        if is_en
+                        else "ยังไม่ได้กรอกค่า S_BET, V_micro หรือ V_total — ระบบยังคงใช้โหมดสภาวะการผลิตล้วนจนกว่าจะกรอกอย่างน้อย 1 ค่า "
+                        f"(ค่าทำนายตอนนี้ {res['uptake_mmol_g']:.2f} mmol/g)"
+                    )
+
+        stale_slot = st.empty()
+        if inputs_changed:
+            stale_slot.caption(
+                "Input parameters have changed. Click «Start Prediction» to recalculate."
+                if is_en
+                else "ค่าตัวแปรตั้งต้นมีการเปลี่ยนแปลง กรุณากดปุ่ม «เริ่มทำนายผล» เพื่อคำนวณผลลัพธ์ใหม่"
+            )
+
+        pred_anim_cls = _anim_reveal_class("pred_anim_nonce")
         uptake = res["uptake_mmol_g"]
         ci_low = res["ci80_low"]
         ci_high = res["ci80_high"]
@@ -2492,17 +2957,18 @@ def _render_researcher_predict_tab(lang: str = "th") -> None:
             align="left",
         )
         result_heading_txt = (
-            f"Predicted CO2 Uptake (at 1 bar, {inputs['meas_temp']} °C)"
+            f"Predicted CO2 Uptake (at 1 bar, {saved_inputs['meas_temp']} °C)"
             if is_en
-            else f"ค่าทำนายความสามารถในการดูดซับ CO2 (ที่ 1 bar, {inputs['meas_temp']} °C)"
+            else f"ค่าทำนายความสามารถในการดูดซับ CO2 (ที่ 1 bar, {saved_inputs['meas_temp']} °C)"
         )
         uptake_caption_html = (
             f"Equivalent gas mass <span class='mono-inline'>{res['uptake_mg_g']:.1f} mg/g</span> activated carbon"
             if is_en
             else f"เทียบเท่าน้ำหนักแก๊ส <span class='mono-inline'>{res['uptake_mg_g']:.1f} mg/g</span> ถ่านกัมมันต์"
         )
+        sheet_cls = f"result-sheet {pred_anim_cls}".strip()
         st.markdown(
-            "<div class='result-sheet' id='res-result'>"
+            f"<div class='{sheet_cls}' id='res-result'>"
             f"<div class='result-heading'>{result_heading_txt} · "
             f"<span class='mono-inline'>±{res['q_hat_80']:.2f}</span></div>"
             "<div class='uptake-row'>"
@@ -2562,8 +3028,9 @@ def _render_researcher_predict_tab(lang: str = "th") -> None:
             align="right",
         )
 
+        banner_cls = f"conf-banner {pred_anim_cls}".strip()
         st.markdown(
-            f"<div class='conf-banner' style='background:{pal['bg']}; border:1px solid {pal['border']}; border-left:4px solid {pal['color']};'>"
+            f"<div class='{banner_cls}' style='background:{pal['bg']}; border:1px solid {pal['border']}; border-left:4px solid {pal['color']};'>"
             "<div class='conf-header'>"
             f"<span class='conf-status' style='color:{pal['color']};'>{html.escape(res['status_label'])}</span>"
             f"<span class='conf-dist'>{range_tip_html}</span>"
@@ -2615,8 +3082,9 @@ def _render_researcher_predict_tab(lang: str = "th") -> None:
             else f"เทียบจากค่าฐานอ้างอิง <span class='mono-inline'>{res['base_value']:.2f} mmol/g</span> "
             "(สีเขียวทางขวาเพิ่มค่าการดูดซับ สีทองหม่นทางซ้ายลดค่าการดูดซับ)"
         )
+        shap_cls = f"shap-panel {pred_anim_cls}".strip()
         st.markdown(
-            "<div class='shap-panel'>"
+            f"<div class='{shap_cls}'>"
             f"<div class='shap-title'>{shap_tip}</div>"
             f"<div class='shap-sub'>{shap_sub_html}</div>"
             f"{''.join(bar_rows)}"
@@ -2625,31 +3093,32 @@ def _render_researcher_predict_tab(lang: str = "th") -> None:
             unsafe_allow_html=True,
         )
 
-        level2_items = tuple(sorted((k, float(v)) for k, v in level2_inputs.items()))
+        level2_items = tuple(sorted((k, float(v)) for k, v in saved_l2.items()))
         sweep_pts = _get_temp_sweep_curve(
-            crop_name=str(inputs["crop_name"]),
-            activator=str(inputs["activator"]),
-            ratio=float(inputs["ratio"]),
-            carb_temp=int(inputs["carb_temp"]),
-            act_time=float(inputs["act_time"]),
-            n_doped=bool(inputs["n_doped"]),
-            meas_temp=int(inputs["meas_temp"]),
-            level=int(selected_level),
+            crop_name=str(saved_inputs["crop_name"]),
+            activator=str(saved_inputs["activator"]),
+            ratio=float(saved_inputs["ratio"]),
+            carb_temp=int(saved_inputs["carb_temp"]),
+            act_time=float(saved_inputs["act_time"]),
+            n_doped=bool(saved_inputs["n_doped"]),
+            meas_temp=int(saved_inputs["meas_temp"]),
+            level=int(saved_level),
             level2_items=level2_items,
         )
         st.markdown(
             _render_temp_sweep_card_html(
                 curve_pts=sweep_pts,
-                selected_act_temp=int(inputs["act_temp"]),
+                selected_act_temp=int(saved_inputs["act_temp"]),
                 selected_uptake=float(uptake),
                 selected_ci_low=float(ci_low),
                 selected_ci_high=float(ci_high),
                 lang=lang,
+                anim_cls=pred_anim_cls,
             ),
             unsafe_allow_html=True,
         )
 
-        pred_pdf_bytes = pdf_report.build_predict_pdf(inputs, res, lang=lang)
+        pred_pdf_bytes = pdf_report.build_predict_pdf(saved_inputs, res, lang=lang)
         if is_en:
             csv_headers = [
                 "Biomass",
@@ -2670,14 +3139,14 @@ def _render_researcher_predict_tab(lang: str = "th") -> None:
             ]
             csv_rows = [
                 [
-                    ui_data.crop_name_label(str(inputs["crop_name"]), lang="en"),
-                    inputs["activator"],
-                    inputs["ratio"],
-                    inputs["carb_temp"],
-                    inputs["act_temp"],
-                    inputs["act_time"],
-                    "N-doped" if inputs["n_doped"] else "Un-doped",
-                    inputs["meas_temp"],
+                    ui_data.crop_name_label(str(saved_inputs["crop_name"]), lang="en"),
+                    saved_inputs["activator"],
+                    saved_inputs["ratio"],
+                    saved_inputs["carb_temp"],
+                    saved_inputs["act_temp"],
+                    saved_inputs["act_time"],
+                    "N-doped" if saved_inputs["n_doped"] else "Un-doped",
+                    saved_inputs["meas_temp"],
                     res["uptake_mmol_g"],
                     res["uptake_mg_g"],
                     res["ci80_low"],
@@ -2707,14 +3176,14 @@ def _render_researcher_predict_tab(lang: str = "th") -> None:
             ]
             csv_rows = [
                 [
-                    inputs["crop_name"],
-                    inputs["activator"],
-                    inputs["ratio"],
-                    inputs["carb_temp"],
-                    inputs["act_temp"],
-                    inputs["act_time"],
-                    "เติม" if inputs["n_doped"] else "ไม่เติม",
-                    inputs["meas_temp"],
+                    saved_inputs["crop_name"],
+                    saved_inputs["activator"],
+                    saved_inputs["ratio"],
+                    saved_inputs["carb_temp"],
+                    saved_inputs["act_temp"],
+                    saved_inputs["act_time"],
+                    "เติม" if saved_inputs["n_doped"] else "ไม่เติม",
+                    saved_inputs["meas_temp"],
                     res["uptake_mmol_g"],
                     res["uptake_mg_g"],
                     res["ci80_low"],
@@ -2744,7 +3213,7 @@ def _render_researcher_predict_tab(lang: str = "th") -> None:
             st.download_button(
                 label="Download Results (.csv)" if is_en else "ดาวน์โหลดตารางผล (.csv)",
                 data=pred_csv_bytes,
-                file_name=f"co2_prediction_{inputs['meas_temp']}C.csv",
+                file_name=f"co2_prediction_{saved_inputs['meas_temp']}C.csv",
                 mime="text/csv",
                 key="pred_download_csv",
                 use_container_width=True,
@@ -2757,37 +3226,26 @@ def _render_researcher_predict_tab(lang: str = "th") -> None:
 
         # Phone screens: pin a compact summary bar at the bottom for quick readout.
         if is_en:
-            lab_mode_label = "With Lab Data" if int(selected_level) == 2 else "Synthesis-Only"
+            lab_mode_label = "With Lab Data" if saved_level == 2 else "Synthesis-Only"
             mrb_pred_lbl = "Predicted"
-            mrb_pi_lbl = f"80% PI {ci_low:.2f}–{ci_high:.2f} · {lab_mode_label}"
-            mrb_link_lbl = "Details ↓"
+            mrb_stale_tag = " · Inputs changed" if inputs_changed else ""
+            mrb_pi_lbl = f"80% PI {ci_low:.2f}–{ci_high:.2f} · {lab_mode_label}{mrb_stale_tag}"
+            mrb_link_lbl = "Recalculate ↑" if inputs_changed else "Details ↓"
         else:
-            lab_mode_label = "มีผลแล็บ" if int(selected_level) == 2 else "สภาวะการผลิต"
+            lab_mode_label = "มีผลแล็บ" if saved_level == 2 else "สภาวะการผลิต"
             mrb_pred_lbl = "ค่าทำนาย"
-            mrb_pi_lbl = f"ช่วง 80% {ci_low:.2f}–{ci_high:.2f} · {lab_mode_label}"
-            mrb_link_lbl = "ดูรายละเอียด ↓"
+            mrb_stale_tag = " · ค่าเปลี่ยนแล้ว" if inputs_changed else ""
+            mrb_pi_lbl = f"ช่วง 80% {ci_low:.2f}–{ci_high:.2f} · {lab_mode_label}{mrb_stale_tag}"
+            mrb_link_lbl = "คำนวณใหม่ ↑" if inputs_changed else "ดูรายละเอียด ↓"
+        mrb_href = "#pred-start" if inputs_changed else "#res-result"
         st.markdown(
-            "<style>"
-            ".mobile-result-bar{display:none;}"
-            "@media (max-width: 640px){"
-            ".mobile-result-bar{display:flex; position:fixed; left:0; right:0; bottom:0; z-index:999990;"
-            "align-items:center; justify-content:space-between; gap:0.6rem;"
-            "padding:0.55rem 0.9rem calc(0.55rem + env(safe-area-inset-bottom));"
-            "background:#23533A; color:#FFFFFF; box-shadow:0 -4px 14px rgba(0,0,0,0.18);"
-            "font-size:0.82rem; line-height:1.3;}"
-            ".mobile-result-bar .mrb-num{font-size:1.25rem; font-weight:700; font-family:monospace;}"
-            ".mobile-result-bar .mrb-sub{opacity:0.85; font-size:0.74rem;}"
-            ".mobile-result-bar a{color:#FFFFFF !important; text-decoration:underline; white-space:nowrap;}"
-            "[data-testid='stMainBlockContainer']{padding-bottom:5.5rem !important;}"
-            "}"
-            "</style>"
-            "<div class='mobile-result-bar'>"
-            "<div>"
-            f"<div>{mrb_pred_lbl} <span class='mrb-num'>{uptake:.2f}</span> mmol/g</div>"
-            f"<div class='mrb-sub'>{html.escape(mrb_pi_lbl)}</div>"
-            "</div>"
-            f"<a href='#res-result'>{mrb_link_lbl}</a>"
-            "</div>",
+            _mobile_result_bar_html(
+                title_html=f"{mrb_pred_lbl} <span class='mrb-num'>{uptake:.2f}</span> mmol/g",
+                subtitle_text=mrb_pi_lbl,
+                link_href=mrb_href,
+                link_label=mrb_link_lbl,
+                idle=False,
+            ),
             unsafe_allow_html=True,
         )
 
@@ -2896,6 +3354,7 @@ def _render_researcher_recommend_tab(lang: str = "th") -> None:
     )
 
     if run_clicked and rec_acts:
+        st.session_state["rec_anim_nonce"] = int(st.session_state.get("rec_anim_nonce", 0)) + 1
         with st.spinner(
             "Screening optimal synthesis conditions (up to 5 recipes)…"
             if is_en
@@ -2947,8 +3406,9 @@ def _render_researcher_recommend_tab(lang: str = "th") -> None:
         st.session_state["rec_last_result"] = last_res
 
     top5 = last_res["top5"]
+    rec_stale_slot = st.empty()
     if saved_params != current_params:
-        st.caption(
+        rec_stale_slot.caption(
             "Input constraints have changed. Click «Find Optimal Conditions» to recalculate."
             if is_en
             else "ค่าตัวแปรตั้งต้นมีการเปลี่ยนแปลง กรุณากดปุ่ม «เริ่มแนะนำสภาวะ» เพื่อคำนวณผลลัพธ์ใหม่"
@@ -2963,6 +3423,7 @@ def _render_researcher_recommend_tab(lang: str = "th") -> None:
         )
         return
 
+    rec_anim_cls = _anim_reveal_class("rec_anim_nonce")
     disp_crop = saved_params["crop_name"]
     disp_crop_label = ui_data.crop_name_label(disp_crop, lang=lang)
     disp_max_temp = saved_params["max_temp"]
@@ -2976,8 +3437,9 @@ def _render_researcher_recommend_tab(lang: str = "th") -> None:
         else f"{n_rows} สภาวะการผลิตที่เหมาะสมที่สุดสำหรับ {disp_crop_label} "
         f"(ไม่เกิน {disp_max_temp} °C, วัดที่ {disp_meas_temp} °C)"
     )
+    rec_head_cls = f"rec-result-head {rec_anim_cls}".strip()
     st.markdown(
-        "<div style='font-size:0.98rem; font-weight:600; color:#16211B; margin:0.5rem 0 0.35rem 0;'>"
+        f"<div class='{rec_head_cls}' style='font-size:0.98rem; font-weight:600; color:#16211B; margin:0.5rem 0 0.35rem 0;'>"
         f"{html.escape(rec_title_txt)}"
         "</div>",
         unsafe_allow_html=True,
@@ -3056,8 +3518,9 @@ def _render_researcher_recommend_tab(lang: str = "th") -> None:
             "<th>ความเชื่อมั่น</th>"
         )
 
+    table_cls = f"table-wrap {rec_anim_cls}".strip()
     table_html = (
-        "<div class='table-wrap'>"
+        f"<div class='{table_cls}'>"
         "<table class='ed-table'>"
         f"<thead><tr>{th_cells}</tr></thead>"
         f"<tbody>{''.join(rows_html)}</tbody>"
