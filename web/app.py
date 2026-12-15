@@ -1284,15 +1284,150 @@ button[data-testid="stBaseButton-primary"] span,
 @media (max-width: 768px) {{
     [data-testid="stMainBlockContainer"],
     .main .block-container {{
-        margin: 0.6rem !important;
-        padding: 1.25rem 1rem !important;
+        margin: 0.35rem !important;
+        padding: 0.85rem 0.65rem !important;
+    }}
+    .editorial-masthead {{
+        padding-bottom: 0.75rem;
+        margin-bottom: 0.75rem;
     }}
     .masthead-grid, .param-chips {{
         grid-template-columns: 1fr;
+        gap: 0.75rem;
+    }}
+    .editorial-title,
+    .hero-title,
+    .editorial-masthead h1 {{
+        font-size: 1.15rem !important;
+        line-height: 1.28;
+    }}
+    .masthead-vignette {{
+        height: 104px;
+        padding: 0.55rem 0.7rem;
+    }}
+    .st-key-mode_nav {{
+        margin-bottom: 0.85rem;
+    }}
+    .st-key-mode_nav [data-testid="stHorizontalBlock"] {{
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        gap: 0.5rem !important;
+    }}
+    .st-key-mode_nav [data-testid="stButton"] button {{
+        min-height: 2.5rem !important;
+        padding: 0.45rem 0.6rem !important;
+    }}
+    .st-key-mode_nav [data-testid="stButton"] button p,
+    .st-key-mode_nav [data-testid="stButton"] button span {{
+        font-size: 0.88rem !important;
+    }}
+    [data-testid="stMainBlockContainer"] [data-testid="stHorizontalBlock"] {{
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        gap: 0.55rem !important;
+        align-items: flex-start !important;
+    }}
+    [data-testid="stMainBlockContainer"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"],
+    [data-testid="stMainBlockContainer"] [data-testid="stHorizontalBlock"] > [data-testid="column"] {{
+        min-width: 0 !important;
+        flex: 1 1 0 !important;
+        width: auto !important;
+    }}
+    [data-testid="stMainBlockContainer"] [data-testid="stHorizontalBlock"] [data-testid="stHorizontalBlock"] {{
+        flex-direction: column !important;
+        flex-wrap: wrap !important;
+        gap: 0.45rem !important;
+    }}
+    [data-testid="stMainBlockContainer"] [data-testid="stHorizontalBlock"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"],
+    [data-testid="stMainBlockContainer"] [data-testid="stHorizontalBlock"] [data-testid="stHorizontalBlock"] > [data-testid="column"] {{
+        flex: 1 1 100% !important;
+        width: 100% !important;
+    }}
+    .st-key-farmer_controls,
+    .st-key-researcher_preset_panel,
+    .st-key-researcher_inputs_panel,
+    .st-key-rec_filter_panel {{
+        padding: 0.7rem 0.65rem !important;
+    }}
+    .panel-heading {{
+        font-size: 0.86rem;
+        padding-bottom: 0.35rem;
+        margin-bottom: 0.55rem;
+    }}
+    .crop-note-box {{
+        padding: 0.55rem 0.65rem;
+        gap: 0.55rem;
+        font-size: 0.76rem;
+        line-height: 1.4;
+        flex-direction: column;
+        align-items: flex-start;
+    }}
+    .crop-photo-frame {{
+        width: 48px;
+        height: 48px;
+    }}
+    .result-sheet {{
+        padding: 0.75rem 0.7rem;
+        margin-bottom: 0.6rem;
+    }}
+    .result-heading {{
+        font-size: 0.78rem;
+        line-height: 1.35;
+    }}
+    .uptake-num {{
+        font-size: 1.55rem;
+    }}
+    .uptake-unit {{
+        font-size: 0.85rem;
+    }}
+    .uptake-caption {{
+        font-size: 0.76rem;
+        margin-bottom: 0.55rem;
+    }}
+    .ci-box {{
+        padding: 0.5rem 0.6rem;
+    }}
+    .ci-top, .ci-scale {{
+        font-size: 0.72rem;
+    }}
+    .conf-banner {{
+        padding: 0.6rem 0.65rem;
+        font-size: 0.78rem;
+    }}
+    .conf-header {{
+        flex-wrap: wrap;
+        gap: 0.25rem;
+    }}
+    .shap-panel {{
+        padding: 0.7rem 0.65rem;
+        margin-bottom: 0.6rem;
+    }}
+    .shap-title {{
+        font-size: 0.84rem;
+    }}
+    .shap-sub {{
+        font-size: 0.74rem;
+        margin-bottom: 0.5rem;
     }}
     .shap-row {{
         grid-template-columns: 1fr;
-        gap: 0.25rem;
+        gap: 0.2rem;
+        padding: 0.25rem 0;
+    }}
+    .shap-feat, .shap-imp {{
+        font-size: 0.76rem;
+    }}
+    .shap-bullets {{
+        font-size: 0.75rem;
+        padding-left: 1rem;
+    }}
+    [data-testid="stWidgetLabel"] p,
+    [data-testid="stWidgetLabel"] label {{
+        font-size: 0.78rem !important;
+        line-height: 1.3 !important;
+    }}
+    [data-testid="stCaptionContainer"] p {{
+        font-size: 0.74rem !important;
     }}
 }}
 </style>"""
@@ -1912,7 +2047,7 @@ def _render_researcher_predict_tab() -> None:
                 "มีผลวัดแล็บ (BET / รูพรุน / ธาตุ) เพื่อเพิ่มความแม่นยำ",
                 value=False,
                 key="res_has_lab_data",
-                help="หากกรอกค่าพื้นที่ผิว S_BET, ปริมาตรรูพรุน V_micro หรือ V_total อย่างน้อย 1 ค่า ระบบจะสลับเป็นโมเดล Level 2 ให้อัตโนมัติ (ช่องที่เว้นว่างจะใช้ค่ามัธยฐานของกลุ่ม)",
+                help="หากกรอกค่าพื้นที่ผิว S_BET, ปริมาตรรูพรุน V_micro หรือ V_total อย่างน้อย 1 ค่า ระบบจะสลับไปใช้โมเดลแบบมีผลแล็บให้อัตโนมัติ (ช่องที่เว้นว่างจะใช้ค่ามัธยฐานของกลุ่ม)",
             )
             level2_inputs: dict[str, float] = {}
             lab_status = None
@@ -1964,13 +2099,13 @@ def _render_researcher_predict_tab() -> None:
         res_range = f"{res['ci80_low']:.2f}–{res['ci80_high']:.2f}"
         if int(selected_level) == 2:
             lab_status.success(
-                f"ใช้ Level 2 (มีผลแล็บ) แล้ว · ค่าทำนายตอนนี้ {res['uptake_mmol_g']:.2f} mmol/g "
+                f"ใช้โหมดมีผลแล็บแล้ว · ค่าทำนายตอนนี้ {res['uptake_mmol_g']:.2f} mmol/g "
                 f"(ช่วงทำนาย 80% {res_range})",
                 icon="✅",
             )
         else:
             lab_status.caption(
-                "ยังไม่ได้กรอกค่า S_BET, V_micro หรือ V_total — ระบบยังคงใช้ Level 1 จนกว่าจะกรอกอย่างน้อย 1 ค่า "
+                "ยังไม่ได้กรอกค่า S_BET, V_micro หรือ V_total — ระบบยังคงใช้โหมดสภาวะการผลิตล้วนจนกว่าจะกรอกอย่างน้อย 1 ค่า "
                 f"(ค่าทำนายตอนนี้ {res['uptake_mmol_g']:.2f} mmol/g)"
             )
 
@@ -2181,6 +2316,7 @@ def _render_researcher_predict_tab() -> None:
 
         # Phone screens stack the columns, so the result card ends up far below the inputs.
         # Pin a compact result bar to the bottom of the screen (phones only) so slider changes are visible.
+        lab_mode_label = "มีผลแล็บ" if int(selected_level) == 2 else "สภาวะการผลิต"
         st.markdown(
             "<style>"
             ".mobile-result-bar{display:none;}"
@@ -2199,7 +2335,7 @@ def _render_researcher_predict_tab() -> None:
             "<div class='mobile-result-bar'>"
             "<div>"
             f"<div>ค่าทำนาย <span class='mrb-num'>{uptake:.2f}</span> mmol/g</div>"
-            f"<div class='mrb-sub'>ช่วง 80% {ci_low:.2f}–{ci_high:.2f} · Level {int(selected_level)}</div>"
+            f"<div class='mrb-sub'>ช่วง 80% {ci_low:.2f}–{ci_high:.2f} · {lab_mode_label}</div>"
             "</div>"
             "<a href='#res-result'>ดูรายละเอียด ↓</a>"
             "</div>",
@@ -2326,7 +2462,7 @@ def _render_researcher_recommend_tab() -> None:
             else ""
         )
         st.caption(
-            f"{spread_note}โหมดแนะนำใช้ Level 1 (ไม่มีผลแล็บ · P4 R² = 0.24) เรียงสูตรที่น่าเชื่อถือขึ้นก่อน — ใช้คัดกรองก่อนทดลอง ไม่ใช่แทนการวัดจริง"
+            f"{spread_note}โหมดแนะนำประเมินจากสภาวะการผลิต (ไม่มีผลแล็บ) โดยเรียงสูตรที่น่าเชื่อถือขึ้นก่อน — ใช้คัดกรองก่อนทดลอง ไม่ใช่แทนการวัดจริง"
         )
 
     rows_html: list[str] = []
@@ -2472,15 +2608,15 @@ def _render_benchmark_tab() -> None:
 
     st.markdown(
         "<div style='font-size:1.02rem; font-weight:600; color:#16211B; margin:0.2rem 0 0.6rem 0;'>"
-        "สรุปผลโมเดลที่ฝึกจริง (Level 1: Random Forest · Level 2: Random Forest)"
+        "สรุปผลโมเดลที่ฝึกจริง (สภาวะการผลิตล้วน · รวมผลแล็บ)"
         "</div>",
         unsafe_allow_html=True,
     )
 
     c1, c2 = st.columns(2, gap="medium")
     for col, lv_key, title in (
-        (c1, "level1", "Level 1 · Random Forest (Synthesis-Only)"),
-        (c2, "level2", "Level 2 · Random Forest (Synthesis + Pore/Char)"),
+        (c1, "level1", "Random Forest (Synthesis-Only)"),
+        (c2, "level2", "Random Forest (Synthesis + Pore/Char)"),
     ):
         meta = info.get(lv_key, {})
         with col:
@@ -2528,10 +2664,11 @@ def _render_benchmark_tab() -> None:
     bench_level = st.radio(
         "เลือกระดับข้อมูลสำหรับตาราง Benchmark, SHAP และขอบเขตข้อมูลฝึก",
         options=[1, 2],
-        format_func=lambda lv: f"Level {lv} (Random Forest)",
+        format_func=lambda lv: "สภาวะการผลิตล้วน (Random Forest)" if lv == 1 else "รวมผลแล็บ (Random Forest)",
         horizontal=True,
         key="bench_level_radio",
     )
+    bench_label = "สภาวะการผลิตล้วน" if int(bench_level) == 1 else "รวมผลแล็บ"
 
     bench_rows = ui_data.get_benchmark_rows(level=int(bench_level))
     if bench_rows:
@@ -2548,7 +2685,7 @@ def _render_benchmark_tab() -> None:
         )
         st.markdown(
             "<div style='font-size:0.96rem; font-weight:600; color:#16211B; margin:0.8rem 0 0.4rem 0;'>"
-            f"ผลเปรียบเทียบ 7 โมเดล (P0 / P1 / P2 / P3 · Level {bench_level})"
+            f"ผลเปรียบเทียบ 7 โมเดล (P0 / P1 / P2 / P3 · {bench_label})"
             "</div>"
             "<div class='table-wrap'><table class='ed-table'><thead><tr>"
             "<th>Model</th><th class='num'>P0 Random R²</th><th class='num'>P1 Group-DOI R²</th>"
@@ -2566,7 +2703,7 @@ def _render_benchmark_tab() -> None:
         )
         st.markdown(
             f"<div style='font-size:0.96rem; font-weight:600; color:#16211B; margin:0.8rem 0 0.4rem 0;'>"
-            f"Top Global SHAP (Level {bench_level})</div>"
+            f"Top Global SHAP ({bench_label})</div>"
             "<div class='table-wrap'><table class='ed-table'><thead><tr>"
             "<th>Feature</th><th class='num'>Mean |SHAP|</th>"
             f"</tr></thead><tbody>{s_html}</tbody></table></div>",
@@ -2580,7 +2717,7 @@ def _render_benchmark_tab() -> None:
         )
         st.markdown(
             f"<div style='font-size:0.96rem; font-weight:600; color:#16211B; margin:0.8rem 0 0.4rem 0;'>"
-            f"ขอบเขตตัวแปรฝึกจริง (Level {bench_level})</div>"
+            f"ขอบเขตตัวแปรฝึกจริง ({bench_label})</div>"
             "<div class='table-wrap'><table class='ed-table'><thead><tr>"
             "<th>Parameter</th><th class='num'>Range</th><th>Unit</th>"
             f"</tr></thead><tbody>{r_html}</tbody></table></div>",
