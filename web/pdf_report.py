@@ -194,10 +194,9 @@ def build_predict_pdf(inputs: dict[str, Any], res: dict[str, Any]) -> bytes:
     tier = str(res.get("status_tier", "high"))
     pal = _STATUS_COLORS.get(tier, _STATUS_COLORS["high"])
     status_label = str(res.get("status_label", ""))
-    mahalanobis = float(res.get("mahalanobis_dist", 0.0))
     ood_reasons = [str(r) for r in res.get("ood_reasons", []) if r]
 
-    status_lines = [f"{status_label} (Mahalanobis: {mahalanobis:.2f})"]
+    status_lines = [status_label] if status_label else []
     if ood_reasons:
         for reason in ood_reasons:
             status_lines.append(f"• {reason}")

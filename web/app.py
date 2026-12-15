@@ -1611,16 +1611,10 @@ def _render_researcher_predict_tab() -> None:
                 "สภาวะการสังเคราะห์ทั้งหมดอยู่ในช่วงที่มีข้อมูลงานวิจัยรองรับอย่างเพียงพอ</div>"
             )
 
-        ood_tip = _tooltip_html(
-            f"OOD / Mahalanobis: {res['mahalanobis_dist']:.2f}",
-            "OOD (Out-of-Domain) ใช้ตรวจว่าสภาวะที่ป้อนอยู่นอกเหนือข้อมูลที่โมเดลเคยเรียนรู้หรือไม่ โดยดูจากระยะห่าง Mahalanobis ยิ่งค่าน้อย (< 2.5) ยิ่งน่าเชื่อถือ",
-            align="right",
-        )
         st.markdown(
             f"<div class='conf-banner' style='background:{pal['bg']}; border:1px solid {pal['border']}; border-left:4px solid {pal['color']};'>"
             "<div class='conf-header'>"
             f"<span class='conf-status' style='color:{pal['color']};'>{html.escape(res['status_label'])}</span>"
-            f"<span class='conf-dist'>{ood_tip}</span>"
             "</div>"
             f"{reasons_block}"
             "</div>"
@@ -1687,7 +1681,6 @@ def _render_researcher_predict_tab() -> None:
                 "CI80_low",
                 "CI80_high",
                 "สถานะความเชื่อมั่น",
-                "Mahalanobis_dist",
                 "เหตุผล_OOD",
                 "ปัจจัย_SHAP_หลัก",
             ],
@@ -1706,7 +1699,6 @@ def _render_researcher_predict_tab() -> None:
                     res["ci80_low"],
                     res["ci80_high"],
                     res["status_label"],
-                    res["mahalanobis_dist"],
                     " | ".join(res["ood_reasons"]) if res["ood_reasons"] else "อยู่ในขอบเขตข้อมูลฝึก",
                     " | ".join(f"{s['label']} ({s['impact']:+.2f})" for s in shap_items),
                 ]
@@ -1785,26 +1777,60 @@ def _render_researcher_recommend_tab() -> None:
 
     _backup_widget_state("_recommend_state_backup", _RECOMMEND_WIDGET_KEYS)
 
+    current_params = {
+        "crop_name": rec_crop,
+        "max_temp": int(rec_max_temp),
+        "activators": list(rec_acts),
+        "meas_temp": int(rec_meas_temp),
+        "level": int(rec_level),
+    }
+
     if not rec_acts:
         st.warning("กรุณาเลือกสารกระตุ้นอย่างน้อย 1 ชนิด เพื่อจัดอันดับ 5 สภาวะที่เหมาะสมที่สุด")
+
+    run_clicked = st.button(
+        "เริ่มแนะนำสภาวะ",
+        type="primary",
+        key="rec_run_btn",
+        use_container_width=True,
+        disabled=not rec_acts,
+    )
+
+    if run_clicked and rec_acts:
+        with st.spinner("กำลังคำนวณ 5 สภาวะที่เหมาะสมที่สุด…"):
+            top5 = ui_data.get_researcher_top5(
+                crop_name=rec_crop,
+                max_temp=int(rec_max_temp),
+                activators=list(rec_acts),
+                meas_temp=int(rec_meas_temp),
+                level=int(rec_level),
+            )
+        st.session_state["rec_last_result"] = {
+            "params": current_params,
+            "top5": top5,
+        }
+
+    last_res = st.session_state.get("rec_last_result")
+    if last_res is None:
+        st.info("ตั้งค่าข้อจำกัดของห้องปฏิบัติการด้านบน แล้วกดปุ่ม «เริ่มแนะนำสภาวะ» เพื่อค้นหา 5 สูตรที่เหมาะสมที่สุด")
         return
 
-    with st.spinner("กำลังคำนวณ 5 สภาวะที่เหมาะสมที่สุด…"):
-        top5 = ui_data.get_researcher_top5(
-            crop_name=rec_crop,
-            max_temp=int(rec_max_temp),
-            activators=list(rec_acts),
-            meas_temp=int(rec_meas_temp),
-            level=int(rec_level),
-        )
+    saved_params = last_res["params"]
+    top5 = last_res["top5"]
+    if saved_params != current_params:
+        st.caption("ค่าตัวแปรตั้งต้นมีการเปลี่ยนแปลง กรุณากดปุ่ม «เริ่มแนะนำสภาวะ» เพื่อคำนวณผลลัพธ์ใหม่")
 
     if not top5:
         st.info("ไม่พบสภาวะในขอบเขตข้อมูลฝึกภายใต้ข้อจำกัดนี้ ลองเพิ่มอุณหภูมิสูงสุดของเตาเผาหรือเลือกสารกระตุ้นเพิ่มเติม")
         return
 
+    disp_crop = saved_params["crop_name"]
+    disp_max_temp = saved_params["max_temp"]
+    disp_meas_temp = saved_params["meas_temp"]
+
     st.markdown(
         f"<div style='font-size:0.98rem; font-weight:600; color:#16211B; margin:0.5rem 0 0.35rem 0;'>"
-        f"5 สภาวะการผลิตที่เหมาะสมที่สุดสำหรับ {html.escape(rec_crop)} (ไม่เกิน {rec_max_temp} °C, วัดที่ {rec_meas_temp} °C)"
+        f"5 สภาวะการผลิตที่เหมาะสมที่สุดสำหรับ {html.escape(disp_crop)} (ไม่เกิน {disp_max_temp} °C, วัดที่ {disp_meas_temp} °C)"
         "</div>",
         unsafe_allow_html=True,
     )
@@ -1885,13 +1911,13 @@ def _render_researcher_recommend_tab() -> None:
         rows=[
             [
                 r["rank"],
-                rec_crop,
+                disp_crop,
                 r["activator"],
                 r["ratio_str"],
                 r["act_temp"],
                 r["act_time"],
                 "เติม" if r["n_doped"] else "ไม่เติม",
-                rec_meas_temp,
+                disp_meas_temp,
                 r["uptake_mmol_g"],
                 r["uptake_mg_g"],
                 r["ci80_low"],
@@ -1902,13 +1928,13 @@ def _render_researcher_recommend_tab() -> None:
             for r in top5
         ],
     )
-    rec_pdf_bytes = pdf_report.build_recommend_pdf(rec_crop, rec_max_temp, rec_meas_temp, top5)
+    rec_pdf_bytes = pdf_report.build_recommend_pdf(disp_crop, disp_max_temp, disp_meas_temp, top5)
     dl1, dl2 = st.columns(2, gap="medium")
     with dl1:
         st.download_button(
             label="ดาวน์โหลดรายงาน 5 สภาวะแนะนำ (.pdf)",
             data=rec_pdf_bytes,
-            file_name=f"co2_top5_recommendations_{rec_meas_temp}C.pdf",
+            file_name=f"co2_top5_recommendations_{disp_meas_temp}C.pdf",
             mime="application/pdf",
             key="rec_download_pdf",
             use_container_width=True,
@@ -1918,7 +1944,7 @@ def _render_researcher_recommend_tab() -> None:
         st.download_button(
             label="ดาวน์โหลดตาราง 5 สภาวะแนะนำ (.csv)",
             data=rec_csv_bytes,
-            file_name=f"co2_top5_recommendations_{rec_meas_temp}C.csv",
+            file_name=f"co2_top5_recommendations_{disp_meas_temp}C.csv",
             mime="text/csv",
             key="rec_download_csv",
             use_container_width=True,
@@ -2061,16 +2087,6 @@ def _render_benchmark_tab() -> None:
         )
 
 
-def _render_footer() -> None:
-    st.markdown(
-        "<footer class='editorial-footer'>"
-        "<span>ระบบคัดกรองถ่านกัมมันต์จากชีวมวลเกษตรเพื่อดักจับคาร์บอนไดออกไซด์</span>"
-        "<span>ภาพพื้นหลังและชีวมวล (Wikimedia Commons): กะลามะพร้าว (V. Argenberg CC BY 4.0, Lfvalle1 CC BY-SA 3.0) · อ้อย (F. &amp; K. Starr CC BY 3.0 US) · ส้มโอ (I. Leidus CC BY-SA 4.0) · ไผ่ (Z3lvs CC0) · ฟางข้าวและข้าวโพด (PD)</span>"
-        "</footer>",
-        unsafe_allow_html=True,
-    )
-
-
 def main() -> None:
     st.set_page_config(
         page_title="ระบบคัดกรองถ่านกัมมันต์ดูดซับ CO2",
@@ -2094,8 +2110,6 @@ def main() -> None:
         _render_researcher_predict_tab()
     else:
         _render_researcher_recommend_tab()
-
-    _render_footer()
 
 
 if __name__ == "__main__":
