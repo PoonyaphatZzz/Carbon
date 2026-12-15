@@ -24,10 +24,18 @@ FARMER_CROPS: list[dict] = [
     {
         "id": "coconut_shell",
         "name": "กะลามะพร้าว",
-        "group_label": "เปลือกแข็งและเมล็ด",
+        "group_label": "เปลือกแข็ง/เมล็ด",
         "model_group": "เปลือกแข็ง/เมล็ด",
         "note": "พบมากในภาคใต้และภาคกลาง เนื้อแข็งคาร์บอนคงตัวสูง ให้รูพรุนละเอียดดี",
         "photo_file": "coconut.jpg",
+    },
+    {
+        "id": "fruit_peel",
+        "name": "เปลือกผลไม้ (ส้มโอ ทุเรียน กล้วย)",
+        "group_label": "เปลือกผลไม้",
+        "model_group": "เปลือกผลไม้",
+        "note": "เปลือกผลไม้เหลือทิ้งจากตลาดและโรงงานแปรรูปผลไม้ มีหมู่ฟังก์ชันออกซิเจนตามธรรมชาติ",
+        "photo_file": "pomelo.jpg",
     },
     {
         "id": "sugarcane_bagasse",
@@ -56,9 +64,9 @@ FARMER_CROPS: list[dict] = [
     {
         "id": "bamboo_wood",
         "name": "ไม้ไผ่และเศษไม้",
-        "group_label": "ไม้และเส้นใยแข็ง",
+        "group_label": "อื่น ๆ",
         "model_group": "อื่น ๆ",
-        "note": "เศษไผ่และขี้เลื่อยโรงไม้ ให้โครงสร้างรูพรุนสม่ำเสมอและคงรูปหลังเผาได้ดี",
+        "note": "เศษไผ่และขี้เลื่อยโรงไม้ ให้โครงสร้างรูพรุนสม่ำเสมอและคงรูปหลังเผาได้ดี (โมเดลจัดไม้ไว้ในกลุ่มอื่น ๆ)",
         "photo_file": "bamboo.jpg",
     },
 ]
@@ -66,6 +74,25 @@ FARMER_CROPS: list[dict] = [
 _CROP_TO_MODEL_GROUP: dict[str, str] = {
     c["name"]: c["model_group"] for c in FARMER_CROPS
 }
+
+# Training rows per biomass_group in the v2 model (models/v2/results/data_used.csv, 512 rows)
+TRAIN_ROWS_BY_GROUP: dict[str, int] = {
+    "เปลือกแข็ง/เมล็ด": 127,
+    "เปลือกผลไม้": 41,
+    "ฟาง-แกลบ-ชานอ้อย": 20,
+    "อื่น ๆ": 322,
+    "สาหร่าย": 2,
+}
+
+
+def crop_display_label(crop_name: str) -> str:
+    """Dropdown label: '[model group] crop name' so crops sort visually by the model's 5 groups."""
+    group = _CROP_TO_MODEL_GROUP.get(crop_name)
+    return f"[{group}] {crop_name}" if group else crop_name
+
+
+def crop_train_rows(crop_name: str) -> int | None:
+    return TRAIN_ROWS_BY_GROUP.get(_CROP_TO_MODEL_GROUP.get(crop_name, ""))
 
 _ACTIVATOR_TO_ENGINE: dict[str, str] = {
     "KOH": "KOH",
@@ -554,14 +581,41 @@ def get_researcher_top5(
             if item["activator"] not in acts:
                 acts.append(item["activator"])
         if len(acts) > 1:
-            first["activator"] = " / ".join(acts)
+            # "A หรือ B" = use either one (the model predicts the same value), not a mixture
+            first["activator"] = " หรือ ".join(acts)
             first["_merged_activators"] = acts
+            if all(_is_gas_activator(a) for a in acts):
+                first["ratio_str"] = "ไม่ใช้สารเคมี (แก๊ส)"
         pool.append(first)
-    # Pick diverse formulas: cap recipes per activator (1 when >=5 activators available, else 2)
+
+    # Collapse N-doping twins: same recipe with/without N whose predictions differ by <= 0.05 mmol/g.
+    # Keep the higher-scoring one (pool is sorted best-first) and mark N-doping as optional.
+    n_twin_tol = 0.05
+    kept_by_recipe: dict[tuple, dict] = {}
+    deduped_pool: list[dict] = []
+    for cand in pool:
+        recipe_key = (cand["activator"], cand["ratio"], cand["act_temp"], cand["act_time"])
+        twin = kept_by_recipe.get(recipe_key)
+        if (
+            twin is not None
+            and twin["n_doped"] != cand["n_doped"]
+            and not twin.get("_n_either")
+            and abs(twin["pred"]["uptake_mmol_g"] - cand["pred"]["uptake_mmol_g"]) <= n_twin_tol
+        ):
+            twin["_n_either"] = True
+            continue
+        if twin is None:
+            kept_by_recipe[recipe_key] = cand
+        deduped_pool.append(cand)
+    pool = deduped_pool
+
+    # Pick diverse formulas: cap recipes per activator so the table can still reach 5 rows
+    # (1 each when >=5 activator groups, otherwise enough per group to fill 5).
     selected: list[dict] = []
     act_counts: dict[str, int] = {}
     seen_scores: set[tuple] = set()
-    max_per_act = 1 if len({c["activator"] for c in pool}) >= 5 else 2
+    n_act_groups = max(1, len({c["activator"] for c in pool}))
+    max_per_act = 1 if n_act_groups >= 5 else math.ceil(5 / n_act_groups)
 
     for cand in pool:
         act = cand["activator"]
@@ -629,12 +683,17 @@ def get_researcher_top5(
         pred = cand["pred"]
         act = cand["activator"]
         merged_acts = cand.get("_merged_activators", [])
+        n_either = bool(cand.get("_n_either"))
         act_reason = _ACT_REASONS.get(act, "ช่วยพัฒนาโครงสร้างรูพรุนสำหรับดักจับ CO2")
-        n_text = (
-            "ร่วมกับการเติมไนโตรเจนเพื่อเพิ่มจุดจับ CO2 เชิงเคมี"
-            if cand["n_doped"]
-            else "เน้นโครงสร้างรูพรุนไมโครพอร์บริสุทธิ์โดยไม่เติมไนโตรเจน"
-        )
+        if n_either:
+            n_text = "จะเติมไนโตรเจนหรือไม่ก็ได้ (ค่าทำนายต่างกันไม่เกิน 0.05 mmol/g)"
+            n_doped_text = "เลือกได้"
+        elif cand["n_doped"]:
+            n_text = "ร่วมกับการเติมไนโตรเจนเพื่อเพิ่มจุดจับ CO2 เชิงเคมี"
+            n_doped_text = "เติม"
+        else:
+            n_text = "เน้นโครงสร้างรูพรุนไมโครพอร์บริสุทธิ์โดยไม่เติมไนโตรเจน"
+            n_doped_text = "ไม่เติม"
         ci_half_width = (pred["ci80_high"] - pred["ci80_low"]) / 2.0
         confidence = (
             "ช่วงกว้าง ควรระวัง"
@@ -643,7 +702,10 @@ def get_researcher_top5(
         )
         reason = f"{act_reason} ที่อุณหภูมิ {cand['act_temp']} °C (ไม่เกินเพดาน {max_temp} °C) {n_text}"
         if len(merged_acts) > 1:
-            reason += " — ข้อมูลน้อย โมเดลแยกความต่างไม่ได้"
+            reason += (
+                f" — เลือกใช้ {' หรือ '.join(merged_acts)} ตัวใดตัวหนึ่ง (ไม่ต้องผสมกัน) "
+                "โมเดลทำนายได้ค่าเท่ากันเพราะข้อมูลฝึกของสารเหล่านี้มีน้อย"
+            )
         rows.append(
             {
                 "rank": idx,
@@ -653,6 +715,9 @@ def get_researcher_top5(
                 "act_temp": cand["act_temp"],
                 "act_time": cand["act_time"],
                 "n_doped": cand["n_doped"],
+                "n_either": n_either,
+                "n_doped_text": n_doped_text,
+                "merged_activators": list(merged_acts),
                 "uptake_mmol_g": pred["uptake_mmol_g"],
                 "uptake_mg_g": pred["uptake_mg_g"],
                 "ci80_low": pred["ci80_low"],

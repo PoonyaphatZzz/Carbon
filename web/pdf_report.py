@@ -317,7 +317,7 @@ def build_recommend_pdf(
 
     _draw_header(
         pdf,
-        f"5 สภาวะการผลิตที่เหมาะสมที่สุดสำหรับ {crop_name} (ไม่เกิน {max_temp} °C, วัดที่ {meas_temp} °C)",
+        f"{len(top5)} สภาวะการผลิตที่เหมาะสมที่สุดสำหรับ {crop_name} (ไม่เกิน {max_temp} °C, วัดที่ {meas_temp} °C)",
         f"ระบบคัดกรองถ่านกัมมันต์จากชีวมวลเกษตร | วันที่บันทึก: {timestamp_str} น.",
     )
 
@@ -340,7 +340,7 @@ def build_recommend_pdf(
         "เรียงสูตรที่น่าเชื่อถือขึ้นก่อน — ใช้คัดกรองก่อนทดลอง ไม่ใช่แทนการวัดจริง"
     )
 
-    pdf.section_heading("1. ตารางเปรียบเทียบ 5 สภาวะการผลิตที่แนะนำ")
+    pdf.section_heading(f"1. ตารางเปรียบเทียบ {len(top5)} สภาวะการผลิตที่แนะนำ")
 
     if not top5:
         pdf.set_font(_FONT_FAMILY, "", 9.5)
@@ -385,7 +385,7 @@ def build_recommend_pdf(
 
         for r in top5:
             rank = int(r.get("rank", 0))
-            n_txt = "เติม" if r.get("n_doped") else "ไม่เติม"
+            n_txt = r.get("n_doped_text") or ("เติม" if r.get("n_doped") else "ไม่เติม")
             ci_low = float(r.get("ci80_low", 0.0))
             ci_high = float(r.get("ci80_high", 0.0))
             half_w = (ci_high - ci_low) / 2.0
@@ -408,7 +408,11 @@ def build_recommend_pdf(
         ratio_str = str(r.get("ratio_str", ""))
         act_temp = r.get("act_temp", "")
         act_time = float(r.get("act_time", 0.0))
-        n_txt = "เติมไนโตรเจน" if r.get("n_doped") else "ไม่เติมไนโตรเจน"
+        n_txt = (
+            "เติมหรือไม่เติมไนโตรเจนก็ได้"
+            if r.get("n_either")
+            else ("เติมไนโตรเจน" if r.get("n_doped") else "ไม่เติมไนโตรเจน")
+        )
         uptake = float(r.get("uptake_mmol_g", 0.0))
         ci_low = float(r.get("ci80_low", 0.0))
         ci_high = float(r.get("ci80_high", 0.0))

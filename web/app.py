@@ -1405,6 +1405,8 @@ def _render_crop_note_box(crop_name: str) -> None:
     crop_meta = next((c for c in ui_data.FARMER_CROPS if c["name"] == crop_name), None)
     if not crop_meta:
         return
+    n_train = ui_data.crop_train_rows(crop_name)
+    train_txt = f" · ข้อมูลฝึก {n_train} จุด" if n_train is not None else ""
     crop_b64 = _get_crop_photo_base64(str(crop_meta.get("photo_file", "")))
     if crop_b64:
         crop_thumb_html = (
@@ -1420,7 +1422,7 @@ def _render_crop_note_box(crop_name: str) -> None:
         "<div class='crop-note-box'>"
         f"{crop_thumb_html}"
         "<div class='crop-note-body'>"
-        f"<span class='crop-note-group'>กลุ่มวัตถุดิบ: {html.escape(crop_meta['group_label'])}</span>"
+        f"<span class='crop-note-group'>กลุ่มวัตถุดิบ: {html.escape(crop_meta['group_label'])}{train_txt}</span>"
         f"{html.escape(crop_meta['note'])}"
         "</div>"
         "</div>",
@@ -1828,6 +1830,7 @@ def _render_researcher_predict_tab() -> None:
             st.selectbox(
                 "กลุ่มชีวมวลเกษตร",
                 options=crop_names,
+                format_func=ui_data.crop_display_label,
                 key="res_crop",
                 on_change=_on_researcher_input_change,
                 help="เลือกชนิดวัตถุดิบชีวมวลตั้งต้น ความแข็งของเนื้อไม้และปริมาณซิลิกามีผลต่อการเกิดรูพรุน",
@@ -1912,19 +1915,20 @@ def _render_researcher_predict_tab() -> None:
                 help="หากกรอกค่าพื้นที่ผิว S_BET, ปริมาตรรูพรุน V_micro หรือ V_total อย่างน้อย 1 ค่า ระบบจะสลับเป็นโมเดล Level 2 ให้อัตโนมัติ (ช่องที่เว้นว่างจะใช้ค่ามัธยฐานของกลุ่ม)",
             )
             level2_inputs: dict[str, float] = {}
+            lab_status = None
             if has_lab_data:
                 with st.expander("คุณสมบัติรูพรุนและองค์ประกอบธาตุ (เว้นว่างเพื่อใช้ค่ามัธยฐานของกลุ่ม)", expanded=True):
                     l2a, l2b = st.columns(2, gap="small")
                     with l2a:
-                        s_bet = st.number_input("พื้นที่ผิว S_BET (m²/g)", min_value=0.0, max_value=4000.0, value=None, placeholder="ไม่ทราบ (ค่ามัธยฐานกลุ่ม)", step=50.0, key="res_s_bet")
-                        v_total = st.number_input("ปริมาตรรูพรุนรวม V_total (cm³/g)", min_value=0.0, max_value=4.0, value=None, placeholder="ไม่ทราบ (ค่ามัธยฐานกลุ่ม)", step=0.05, key="res_v_total")
-                        v_micro = st.number_input("ปริมาตรไมโครพอร์ V_micro (cm³/g)", min_value=0.0, max_value=2.0, value=None, placeholder="ไม่ทราบ (ค่ามัธยฐานกลุ่ม)", step=0.05, key="res_v_micro")
-                        char_n = st.number_input("ไนโตรเจนในถ่าน char_N (%)", min_value=0.0, max_value=15.0, value=None, placeholder="ไม่ทราบ (ค่ามัธยฐานกลุ่ม)", step=0.1, key="res_char_n")
+                        s_bet = st.number_input("พื้นที่ผิว S_BET (m²/g)", min_value=0.0, max_value=4000.0, value=None, placeholder="ไม่ทราบ", step=50.0, key="res_s_bet")
+                        v_total = st.number_input("ปริมาตรรูพรุนรวม V_total (cm³/g)", min_value=0.0, max_value=4.0, value=None, placeholder="ไม่ทราบ", step=0.05, key="res_v_total")
+                        v_micro = st.number_input("ปริมาตรไมโครพอร์ V_micro (cm³/g)", min_value=0.0, max_value=2.0, value=None, placeholder="ไม่ทราบ", step=0.05, key="res_v_micro")
+                        char_n = st.number_input("ไนโตรเจนในถ่าน char_N (%)", min_value=0.0, max_value=15.0, value=None, placeholder="ไม่ทราบ", step=0.1, key="res_char_n")
                     with l2b:
-                        char_o = st.number_input("ออกซิเจนในถ่าน char_O (%)", min_value=0.0, max_value=60.0, value=None, placeholder="ไม่ทราบ (ค่ามัธยฐานกลุ่ม)", step=0.5, key="res_char_o")
-                        raw_c = st.number_input("คาร์บอนตั้งต้น raw_C (%)", min_value=0.0, max_value=80.0, value=None, placeholder="ไม่ทราบ (ค่ามัธยฐานกลุ่ม)", step=0.5, key="res_raw_c")
-                        raw_n = st.number_input("ไนโตรเจนตั้งต้น raw_N (%)", min_value=0.0, max_value=10.0, value=None, placeholder="ไม่ทราบ (ค่ามัธยฐานกลุ่ม)", step=0.1, key="res_raw_n")
-                        raw_o = st.number_input("ออกซิเจนตั้งต้น raw_O (%)", min_value=0.0, max_value=80.0, value=None, placeholder="ไม่ทราบ (ค่ามัธยฐานกลุ่ม)", step=0.5, key="res_raw_o")
+                        char_o = st.number_input("ออกซิเจนในถ่าน char_O (%)", min_value=0.0, max_value=60.0, value=None, placeholder="ไม่ทราบ", step=0.5, key="res_char_o")
+                        raw_c = st.number_input("คาร์บอนตั้งต้น raw_C (%)", min_value=0.0, max_value=80.0, value=None, placeholder="ไม่ทราบ", step=0.5, key="res_raw_c")
+                        raw_n = st.number_input("ไนโตรเจนตั้งต้น raw_N (%)", min_value=0.0, max_value=10.0, value=None, placeholder="ไม่ทราบ", step=0.1, key="res_raw_n")
+                        raw_o = st.number_input("ออกซิเจนตั้งต้น raw_O (%)", min_value=0.0, max_value=80.0, value=None, placeholder="ไม่ทราบ", step=0.5, key="res_raw_o")
                     for key_name, val in (
                         ("S_BET", s_bet),
                         ("V_total", v_total),
@@ -1937,8 +1941,8 @@ def _render_researcher_predict_tab() -> None:
                     ):
                         if val is not None and val > 0:
                             level2_inputs[key_name] = float(val)
-                    if not any(level2_inputs.get(k) for k in ("S_BET", "V_micro", "V_total")):
-                        st.caption("ยังไม่ได้กรอกค่า S_BET, V_micro หรือ V_total — ระบบยังคงใช้ Level 1 จนกว่าจะกรอกอย่างน้อย 1 ค่า")
+                    # Filled after the prediction runs so the user sees the effect right under the inputs
+                    lab_status = st.empty()
             selected_level = 2 if (has_lab_data and any(level2_inputs.get(k) for k in ("S_BET", "V_micro", "V_total"))) else 1
 
     effective_ratio = 0.0 if is_gas_act else float(st.session_state.get("res_ratio", 2.5))
@@ -1955,6 +1959,20 @@ def _render_researcher_predict_tab() -> None:
     }
     _backup_widget_state("_predict_state_backup", _PREDICT_WIDGET_KEYS)
     res = ui_data.get_researcher_preview(inputs, level=int(selected_level))
+
+    if lab_status is not None:
+        res_range = f"{res['ci80_low']:.2f}–{res['ci80_high']:.2f}"
+        if int(selected_level) == 2:
+            lab_status.success(
+                f"ใช้ Level 2 (มีผลแล็บ) แล้ว · ค่าทำนายตอนนี้ {res['uptake_mmol_g']:.2f} mmol/g "
+                f"(ช่วงทำนาย 80% {res_range})",
+                icon="✅",
+            )
+        else:
+            lab_status.caption(
+                "ยังไม่ได้กรอกค่า S_BET, V_micro หรือ V_total — ระบบยังคงใช้ Level 1 จนกว่าจะกรอกอย่างน้อย 1 ค่า "
+                f"(ค่าทำนายตอนนี้ {res['uptake_mmol_g']:.2f} mmol/g)"
+            )
 
     with col_out:
         uptake = res["uptake_mmol_g"]
@@ -1976,7 +1994,7 @@ def _render_researcher_predict_tab() -> None:
             align="left",
         )
         st.markdown(
-            "<div class='result-sheet'>"
+            "<div class='result-sheet' id='res-result'>"
             f"<div class='result-heading'>ค่าทำนายความสามารถในการดูดซับ CO2 (ที่ 1 bar, {inputs['meas_temp']} °C) · "
             f"<span class='mono-inline'>±{res['q_hat_80']:.2f}</span></div>"
             "<div class='uptake-row'>"
@@ -2161,6 +2179,33 @@ def _render_researcher_predict_tab() -> None:
                 help="ดาวน์โหลดค่าตัวแปรตั้งต้น ค่าทำนาย ช่วงทำนาย 80% และคะแนน SHAP เป็นไฟล์ CSV (รองรับภาษาไทยใน Excel)",
             )
 
+        # Phone screens stack the columns, so the result card ends up far below the inputs.
+        # Pin a compact result bar to the bottom of the screen (phones only) so slider changes are visible.
+        st.markdown(
+            "<style>"
+            ".mobile-result-bar{display:none;}"
+            "@media (max-width: 640px){"
+            ".mobile-result-bar{display:flex; position:fixed; left:0; right:0; bottom:0; z-index:999990;"
+            "align-items:center; justify-content:space-between; gap:0.6rem;"
+            "padding:0.55rem 0.9rem calc(0.55rem + env(safe-area-inset-bottom));"
+            "background:#23533A; color:#FFFFFF; box-shadow:0 -4px 14px rgba(0,0,0,0.18);"
+            "font-size:0.82rem; line-height:1.3;}"
+            ".mobile-result-bar .mrb-num{font-size:1.25rem; font-weight:700; font-family:monospace;}"
+            ".mobile-result-bar .mrb-sub{opacity:0.85; font-size:0.74rem;}"
+            ".mobile-result-bar a{color:#FFFFFF !important; text-decoration:underline; white-space:nowrap;}"
+            "[data-testid='stMainBlockContainer']{padding-bottom:5.5rem !important;}"
+            "}"
+            "</style>"
+            "<div class='mobile-result-bar'>"
+            "<div>"
+            f"<div>ค่าทำนาย <span class='mrb-num'>{uptake:.2f}</span> mmol/g</div>"
+            f"<div class='mrb-sub'>ช่วง 80% {ci_low:.2f}–{ci_high:.2f} · Level {int(selected_level)}</div>"
+            "</div>"
+            "<a href='#res-result'>ดูรายละเอียด ↓</a>"
+            "</div>",
+            unsafe_allow_html=True,
+        )
+
 
 def _render_researcher_recommend_tab() -> None:
     _restore_widget_state("_recommend_state_backup", _RECOMMEND_WIDGET_KEYS)
@@ -2173,6 +2218,7 @@ def _render_researcher_recommend_tab() -> None:
             rec_crop = st.selectbox(
                 "ชีวมวลตั้งต้น",
                 options=crop_names,
+                format_func=ui_data.crop_display_label,
                 key="res_rec_crop",
                 help="เลือกชีวมวลเกษตรตั้งต้นที่ต้องการค้นหา 5 สูตรการผลิตที่มีค่าดูดซับ CO2 สูงสุด",
             )
@@ -2232,7 +2278,7 @@ def _render_researcher_recommend_tab() -> None:
     )
 
     if run_clicked and rec_acts:
-        with st.spinner("กำลังคำนวณ 5 สภาวะที่เหมาะสมที่สุด…"):
+        with st.spinner("กำลังค้นหาสภาวะที่เหมาะสมที่สุด (สูงสุด 5 สูตร)…"):
             top5 = ui_data.get_researcher_top5(
                 crop_name=rec_crop,
                 max_temp=int(rec_max_temp),
@@ -2247,7 +2293,7 @@ def _render_researcher_recommend_tab() -> None:
 
     last_res = st.session_state.get("rec_last_result")
     if last_res is None:
-        st.info("ตั้งค่าข้อจำกัดของห้องปฏิบัติการด้านบน แล้วกดปุ่ม «เริ่มแนะนำสภาวะ» เพื่อค้นหา 5 สูตรที่เหมาะสมที่สุด")
+        st.info("ตั้งค่าข้อจำกัดของห้องปฏิบัติการด้านบน แล้วกดปุ่ม «เริ่มแนะนำสภาวะ» เพื่อค้นหาสูตรที่เหมาะสมที่สุด (สูงสุด 5 สูตร)")
         return
 
     saved_params = last_res["params"]
@@ -2262,10 +2308,11 @@ def _render_researcher_recommend_tab() -> None:
     disp_crop = saved_params["crop_name"]
     disp_max_temp = saved_params["max_temp"]
     disp_meas_temp = saved_params["meas_temp"]
+    n_rows = len(top5)
 
     st.markdown(
         f"<div style='font-size:0.98rem; font-weight:600; color:#16211B; margin:0.5rem 0 0.35rem 0;'>"
-        f"5 สภาวะการผลิตที่เหมาะสมที่สุดสำหรับ {html.escape(disp_crop)} (ไม่เกิน {disp_max_temp} °C, วัดที่ {disp_meas_temp} °C)"
+        f"{n_rows} สภาวะการผลิตที่เหมาะสมที่สุดสำหรับ {html.escape(disp_crop)} (ไม่เกิน {disp_max_temp} °C, วัดที่ {disp_meas_temp} °C)"
         "</div>",
         unsafe_allow_html=True,
     )
@@ -2273,7 +2320,7 @@ def _render_researcher_recommend_tab() -> None:
         spread = float(top5[0]["uptake_mmol_g"]) - float(top5[-1]["uptake_mmol_g"])
         half_width = max((float(r["ci80_high"]) - float(r["ci80_low"])) / 2.0 for r in top5)
         spread_note = (
-            f"หมายเหตุ: อันดับ 1 ({top5[0]['uptake_mmol_g']:.2f}) กับอันดับ 5 ({top5[-1]['uptake_mmol_g']:.2f}) "
+            f"หมายเหตุ: อันดับ 1 ({top5[0]['uptake_mmol_g']:.2f}) กับอันดับ {n_rows} ({top5[-1]['uptake_mmol_g']:.2f}) "
             f"ต่างกัน {spread:.2f} mmol/g ซึ่งน้อยกว่าความกว้างครึ่งช่วงทำนาย (±{half_width:.2f} mmol/g) · "
             if spread < half_width
             else ""
@@ -2285,7 +2332,7 @@ def _render_researcher_recommend_tab() -> None:
     rows_html: list[str] = []
     for r in top5:
         row_cls = " class='row-highlight'" if r["rank"] == 1 else ""
-        n_txt = "เติม" if r["n_doped"] else "ไม่เติม"
+        n_txt = r.get("n_doped_text") or ("เติม" if r["n_doped"] else "ไม่เติม")
         row_half_width = (float(r["ci80_high"]) - float(r["ci80_low"])) / 2.0
         conf_html = (
             f"<span style='color:#B45309; font-weight:600;'>{html.escape(r['confidence'])}</span>"
@@ -2326,6 +2373,25 @@ def _render_researcher_recommend_tab() -> None:
     )
     st.markdown(table_html, unsafe_allow_html=True)
 
+    table_notes: list[str] = []
+    if any(len(r.get("merged_activators") or []) > 1 for r in top5):
+        table_notes.append(
+            "สารกระตุ้นแบบ «A หรือ B» หมายถึงเลือกใช้ตัวใดตัวหนึ่ง (ไม่ต้องผสมกัน) "
+            "โมเดลทำนายได้ค่าเท่ากันเพราะข้อมูลฝึกของสารเหล่านี้มีน้อย"
+        )
+    if any(r.get("n_either") for r in top5):
+        table_notes.append(
+            "ไนโตรเจน «เลือกได้» หมายถึงจะเติมหรือไม่เติมไนโตรเจนก็ได้ เพราะสูตรเดียวกันให้ค่าทำนายต่างกันไม่เกิน 0.05 mmol/g "
+            "จึงรวมไว้แถวเดียว"
+        )
+    if n_rows < 5:
+        table_notes.append(
+            f"พบสูตรที่ให้ผลต่างกันจริง {n_rows} สูตร สูตรอื่นภายใต้ข้อจำกัดนี้ให้ค่าทำนายซ้ำกับสูตรในตาราง "
+            "ลองเพิ่มอุณหภูมิสูงสุดของเตาหรือเลือกสารกระตุ้นเพิ่มเพื่อดูตัวเลือกอื่น"
+        )
+    for note in table_notes:
+        st.caption(note)
+
     rec_csv_bytes = _rows_to_csv_bytes(
         headers=[
             "rank",
@@ -2351,7 +2417,7 @@ def _render_researcher_recommend_tab() -> None:
                 r["ratio_str"],
                 r["act_temp"],
                 r["act_time"],
-                "เติม" if r["n_doped"] else "ไม่เติม",
+                r.get("n_doped_text") or ("เติม" if r["n_doped"] else "ไม่เติม"),
                 disp_meas_temp,
                 r["uptake_mmol_g"],
                 r["uptake_mg_g"],
@@ -2367,23 +2433,23 @@ def _render_researcher_recommend_tab() -> None:
     dl1, dl2 = st.columns(2, gap="medium")
     with dl1:
         st.download_button(
-            label="ดาวน์โหลดรายงาน 5 สภาวะแนะนำ (.pdf)",
+            label=f"ดาวน์โหลดรายงาน {n_rows} สภาวะแนะนำ (.pdf)",
             data=rec_pdf_bytes,
             file_name=f"co2_top5_recommendations_{disp_meas_temp}C.pdf",
             mime="application/pdf",
             key="rec_download_pdf",
             use_container_width=True,
-            help="ดาวน์โหลดรายงาน 5 สภาวะการผลิตที่เหมาะสมที่สุดพร้อมช่วงทำนาย 80% และเหตุผลเชิงกลไกเป็นไฟล์ PDF",
+            help="ดาวน์โหลดรายงานสภาวะการผลิตที่เหมาะสมที่สุดพร้อมช่วงทำนาย 80% และเหตุผลเชิงกลไกเป็นไฟล์ PDF",
         )
     with dl2:
         st.download_button(
-            label="ดาวน์โหลดตาราง 5 สภาวะแนะนำ (.csv)",
+            label=f"ดาวน์โหลดตาราง {n_rows} สภาวะแนะนำ (.csv)",
             data=rec_csv_bytes,
             file_name=f"co2_top5_recommendations_{disp_meas_temp}C.csv",
             mime="text/csv",
             key="rec_download_csv",
             use_container_width=True,
-            help="ดาวน์โหลดตาราง 5 สภาวะการผลิตที่เหมาะสมที่สุดพร้อมช่วงทำนาย 80% และเหตุผลเชิงกลไกเป็นไฟล์ CSV",
+            help="ดาวน์โหลดตารางสภาวะการผลิตที่เหมาะสมที่สุดพร้อมช่วงทำนาย 80% และเหตุผลเชิงกลไกเป็นไฟล์ CSV",
         )
 
     for r in top5:
