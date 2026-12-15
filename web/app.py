@@ -1559,8 +1559,6 @@ def _render_crop_note_box(crop_name: str) -> None:
     crop_meta = next((c for c in ui_data.FARMER_CROPS if c["name"] == crop_name), None)
     if not crop_meta:
         return
-    n_train = ui_data.crop_train_rows(crop_name)
-    train_txt = f" · ข้อมูลฝึก {n_train} จุด" if n_train is not None else ""
     crop_b64 = _get_crop_photo_base64(str(crop_meta.get("photo_file", "")))
     if crop_b64:
         crop_thumb_html = (
@@ -1576,7 +1574,7 @@ def _render_crop_note_box(crop_name: str) -> None:
         "<div class='crop-note-box'>"
         f"{crop_thumb_html}"
         "<div class='crop-note-body'>"
-        f"<span class='crop-note-group'>กลุ่มวัตถุดิบ: {html.escape(crop_meta['group_label'])}{train_txt}</span>"
+        f"<span class='crop-note-group'>กลุ่มวัตถุดิบ: {html.escape(crop_meta['group_label'])}</span>"
         f"{html.escape(crop_meta['note'])}"
         "</div>"
         "</div>",
