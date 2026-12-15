@@ -388,9 +388,9 @@ html, body, h1, h2, h3, h4, p, li, label, input, textarea, button, td, th,
     border: 1px solid var(--border);
     border-left: 3px solid var(--leaf);
     border-radius: 5px;
-    padding: 0.95rem 1.1rem;
-    margin-top: 0.65rem;
-    margin-bottom: 1.25rem;
+    padding: 0.9rem 1.05rem;
+    margin-top: 0.55rem;
+    margin-bottom: 0.65rem;
     display: flex;
     align-items: center;
     gap: 1rem;
@@ -400,9 +400,6 @@ html, body, h1, h2, h3, h4, p, li, label, input, textarea, button, td, th,
 }}
 .st-key-rec_filter_panel [data-testid="stMarkdownContainer"]:has(.crop-note-box) {{
     margin-bottom: 0 !important;
-}}
-.st-key-rec_filter_panel [data-testid="stMultiSelect"] {{
-    margin-top: 0.25rem;
 }}
 .crop-photo-frame {{
     width: 76px;
