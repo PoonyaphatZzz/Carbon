@@ -50,6 +50,10 @@ _STATUS_COLORS: dict[str, dict[str, tuple[int, int, int]]] = {
 _THAI_CHAR_RE = re.compile(r"[\u0e00-\u0e7f]")
 
 _CROP_EN_MAP: dict[str, str] = {
+    "เปลือกแข็ง/เมล็ด (เช่น กะลามะพร้าว)": "Hard Shell / Seed (e.g., coconut shell)",
+    "เปลือกผลไม้ (เช่น ส้มโอ ทุเรียน กล้วย)": "Fruit Peel (e.g., pomelo, durian, banana)",
+    "ฟาง-แกลบ-ชานอ้อย (เช่น ชานอ้อย แกลบ ฟางข้าว ซังข้าวโพด)": "Straw–Husk–Bagasse (e.g., bagasse, rice husk, rice straw, corncob)",
+    "อื่น ๆ (เช่น ไม้ไผ่ เศษไม้)": "Other Biomass (e.g., bamboo, wood waste)",
     "กะลามะพร้าว": "Coconut Shell",
     "เปลือกผลไม้ (ส้มโอ ทุเรียน กล้วย)": "Fruit Peel (Pomelo, Durian, Banana)",
     "เปลือกส้มโอและผลไม้": "Fruit Peel",

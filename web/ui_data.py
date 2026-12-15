@@ -20,72 +20,60 @@ import ml_engine  # noqa: E402
 
 _CO2_MMOL_TO_MG_PER_G = 44.01
 
+# One option per biomass_group the v2 model actually distinguishes (crop names inside a group
+# give identical predictions). "name" is the stored option key; examples sit in parentheses.
+# "aliases" keep older single-crop names (presets, saved sessions, reports) resolving to their group.
 FARMER_CROPS: list[dict] = [
     {
-        "id": "coconut_shell",
-        "name": "กะลามะพร้าว",
-        "name_en": "Coconut Shell",
+        "id": "hard_shell_seed",
+        "name": "เปลือกแข็ง/เมล็ด (เช่น กะลามะพร้าว)",
+        "name_en": "Hard Shell / Seed (e.g., coconut shell)",
         "group_label": "เปลือกแข็ง/เมล็ด",
         "group_label_en": "Hard Shell / Seed",
         "model_group": "เปลือกแข็ง/เมล็ด",
-        "note": "พบมากในภาคใต้และภาคกลาง เนื้อแข็งคาร์บอนคงตัวสูง ให้รูพรุนละเอียดดี",
-        "note_en": "Dense lignocellulosic shell with high fixed carbon, yielding well-developed fine micropores upon activation.",
+        "note": "เปลือกแข็งและเมล็ด เช่น กะลามะพร้าว เนื้อแข็งคาร์บอนคงตัวสูง ให้รูพรุนละเอียดดี",
+        "note_en": "Dense shells and seeds such as coconut shell, with high fixed carbon, yielding well-developed fine micropores upon activation.",
         "photo_file": "coconut.jpg",
+        "aliases": ["กะลามะพร้าว", "Coconut Shell"],
     },
     {
         "id": "fruit_peel",
-        "name": "เปลือกผลไม้ (ส้มโอ ทุเรียน กล้วย)",
-        "name_en": "Fruit Peel (Pomelo, Durian, Banana)",
+        "name": "เปลือกผลไม้ (เช่น ส้มโอ ทุเรียน กล้วย)",
+        "name_en": "Fruit Peel (e.g., pomelo, durian, banana)",
         "group_label": "เปลือกผลไม้",
         "group_label_en": "Fruit Peel",
         "model_group": "เปลือกผลไม้",
         "note": "เปลือกผลไม้เหลือทิ้งจากตลาดและโรงงานแปรรูปผลไม้ มีหมู่ฟังก์ชันออกซิเจนตามธรรมชาติ",
         "note_en": "Agro-industrial fruit peel waste naturally rich in oxygen-containing surface functional groups and porous cellulose.",
         "photo_file": "pomelo.jpg",
+        "aliases": ["เปลือกผลไม้ (ส้มโอ ทุเรียน กล้วย)", "Fruit Peel (Pomelo, Durian, Banana)"],
     },
     {
-        "id": "sugarcane_bagasse",
-        "name": "ชานอ้อย",
-        "name_en": "Sugarcane Bagasse",
+        "id": "straw_husk_bagasse",
+        "name": "ฟาง-แกลบ-ชานอ้อย (เช่น ชานอ้อย แกลบ ฟางข้าว ซังข้าวโพด)",
+        "name_en": "Straw–Husk–Bagasse (e.g., bagasse, rice husk, rice straw, corncob)",
         "group_label": "ฟาง-แกลบ-ชานอ้อย",
         "group_label_en": "Straw–Husk–Bagasse",
         "model_group": "ฟาง-แกลบ-ชานอ้อย",
-        "note": "เหลือทิ้งจากโรงงานน้ำตาลและไร่อ้อย มีเส้นใยเซลลูโลสสูง เหมาะกับการกระตุ้นสร้างรูพรุนผสม",
-        "note_en": "Fibrous sugar-mill residue high in cellulose and hemicellulose, well suited for hierarchical micro-/mesopore activation.",
-        "photo_file": "sugarcane.jpg",
-    },
-    {
-        "id": "rice_husk_straw",
-        "name": "แกลบและฟางข้าว",
-        "name_en": "Rice Husk & Straw",
-        "group_label": "ฟาง-แกลบ-ชานอ้อย",
-        "group_label_en": "Straw–Husk–Bagasse",
-        "model_group": "ฟาง-แกลบ-ชานอ้อย",
-        "note": "หาได้ทั่วไปตามโรงสีและแปลงนา มีซิลิกาธรรมชาติสูงจึงควรเลือกสารกระตุ้นที่เหมาะสม",
-        "note_en": "Abundant milling and harvest residue with naturally high biogenic silica content; activating agent selection is critical for porosity.",
+        "note": "เศษเหลือจากโรงงานน้ำตาล โรงสี แปลงนา และไร่ข้าวโพด มีเส้นใยเซลลูโลสสูง แกลบและฟางมีซิลิกาสูงจึงควรเลือกสารกระตุ้นให้เหมาะ",
+        "note_en": "Sugar-mill, rice-mill and field residues rich in cellulose; husk and straw carry high biogenic silica, so activating agent choice matters.",
         "photo_file": "rice_straw.jpg",
+        "aliases": [
+            "ชานอ้อย", "แกลบและฟางข้าว", "ซังข้าวโพด",
+            "Sugarcane Bagasse", "Rice Husk & Straw", "Corncob",
+        ],
     },
     {
-        "id": "corncob",
-        "name": "ซังข้าวโพด",
-        "name_en": "Corncob",
-        "group_label": "ฟาง-แกลบ-ชานอ้อย",
-        "group_label_en": "Straw–Husk–Bagasse",
-        "model_group": "ฟาง-แกลบ-ชานอ้อย",
-        "note": "เศษเหลือหลังเก็บเกี่ยวในภาคเหนือและอีสาน โครงสร้างโปร่งและกระตุ้นรูพรุนได้ง่าย",
-        "note_en": "Post-harvest residue with an open, low-density lignocellulosic matrix that is readily activated into porous carbon.",
-        "photo_file": "corn.jpg",
-    },
-    {
-        "id": "bamboo_wood",
-        "name": "ไม้ไผ่และเศษไม้",
-        "name_en": "Bamboo & Wood Waste",
+        "id": "other_biomass",
+        "name": "อื่น ๆ (เช่น ไม้ไผ่ เศษไม้)",
+        "name_en": "Other Biomass (e.g., bamboo, wood waste)",
         "group_label": "อื่น ๆ",
         "group_label_en": "Other Biomass",
         "model_group": "อื่น ๆ",
-        "note": "เศษไผ่และขี้เลื่อยโรงไม้ ให้โครงสร้างรูพรุนสม่ำเสมอและคงรูปหลังเผาได้ดี (โมเดลจัดไม้ไว้ในกลุ่มอื่น ๆ)",
-        "note_en": "Bamboo offcuts and sawmill sawdust offering uniform pore structure and good thermal structural retention (classified under Other Biomass in the model).",
+        "note": "ชีวมวลที่ไม่อยู่ในสามกลุ่มแรก เช่น เศษไผ่และขี้เลื่อยโรงไม้ ให้โครงสร้างรูพรุนสม่ำเสมอและคงรูปหลังเผาได้ดี",
+        "note_en": "Biomass outside the first three groups, such as bamboo offcuts and sawmill sawdust, offering uniform pore structure and good structural retention.",
         "photo_file": "bamboo.jpg",
+        "aliases": ["ไม้ไผ่และเศษไม้", "Bamboo & Wood Waste"],
     },
 ]
 
@@ -97,6 +85,9 @@ _CROP_BY_KEY: dict[str, dict] = {}
 for _crop in FARMER_CROPS:
     _CROP_BY_KEY[_crop["name"]] = _crop
     _CROP_BY_KEY[_crop["name_en"]] = _crop
+    for _alias in _crop.get("aliases", []):
+        _CROP_BY_KEY[_alias] = _crop
+        _CROP_TO_MODEL_GROUP[_alias] = _crop["model_group"]
 
 _GROUP_TH_TO_EN: dict[str, str] = {
     "เปลือกแข็ง/เมล็ด": "Hard Shell / Seed",
@@ -134,23 +125,15 @@ def _find_crop(crop_name: str) -> dict | None:
     for crop in FARMER_CROPS:
         if crop["name"] in text or crop["name_en"].lower() in low:
             return crop
+    for crop in FARMER_CROPS:
+        if any(alias in text or alias.lower() in low for alias in crop.get("aliases", [])):
+            return crop
     return None
 
 
 def crop_display_label(crop_name: str, lang: str = "th") -> str:
-    """Dropdown label: '[model group] crop name' so crops sort visually by the model's 5 groups."""
-    crop = _CROP_BY_KEY.get(crop_name)
-    if _normalize_lang(lang) == "en":
-        if crop:
-            return f"[{crop['group_label_en']}] {crop['name_en']}"
-        group = _CROP_TO_MODEL_GROUP.get(crop_name)
-        if group:
-            return f"[{_GROUP_TH_TO_EN.get(group, group)}] {crop_name}"
-        return crop_name
-    if crop:
-        return f"[{crop['model_group']}] {crop['name']}"
-    group = _CROP_TO_MODEL_GROUP.get(crop_name)
-    return f"[{group}] {crop_name}" if group else crop_name
+    """Dropdown label: group name with examples, e.g. 'อื่น ๆ (เช่น ไม้ไผ่ เศษไม้)'."""
+    return crop_name_label(crop_name, lang=lang)
 
 
 def crop_group_label(crop_name: str, lang: str = "th") -> str:
@@ -253,7 +236,7 @@ ACTIVATOR_LIST: list[str] = [
 RESEARCHER_PRESETS: dict[str, dict] = {
     "กำหนดเอง": {},
     "กะลามะพร้าว + KOH (มาตรฐาน)": {
-        "crop_name": "กะลามะพร้าว",
+        "crop_name": "เปลือกแข็ง/เมล็ด (เช่น กะลามะพร้าว)",
         "activator": "KOH",
         "ratio": 2.5,
         "carb_temp": 500,
@@ -263,7 +246,7 @@ RESEARCHER_PRESETS: dict[str, dict] = {
         "meas_temp": 25,
     },
     "แกลบ + KOH เติมไนโตรเจน": {
-        "crop_name": "แกลบและฟางข้าว",
+        "crop_name": "ฟาง-แกลบ-ชานอ้อย (เช่น ชานอ้อย แกลบ ฟางข้าว ซังข้าวโพด)",
         "activator": "KOH",
         "ratio": 2.5,
         "carb_temp": 500,
@@ -273,7 +256,7 @@ RESEARCHER_PRESETS: dict[str, dict] = {
         "meas_temp": 25,
     },
     "ซังข้าวโพด + H3PO4 (อุณหภูมิปานกลาง)": {
-        "crop_name": "ซังข้าวโพด",
+        "crop_name": "ฟาง-แกลบ-ชานอ้อย (เช่น ชานอ้อย แกลบ ฟางข้าว ซังข้าวโพด)",
         "activator": "H3PO4",
         "ratio": 2.0,
         "carb_temp": 450,
@@ -283,7 +266,7 @@ RESEARCHER_PRESETS: dict[str, dict] = {
         "meas_temp": 25,
     },
     "ไม้ไผ่ + K2CO3 (ลดการกัดกร่อน)": {
-        "crop_name": "ไม้ไผ่และเศษไม้",
+        "crop_name": "อื่น ๆ (เช่น ไม้ไผ่ เศษไม้)",
         "activator": "K2CO3",
         "ratio": 2.0,
         "carb_temp": 500,
@@ -293,7 +276,7 @@ RESEARCHER_PRESETS: dict[str, dict] = {
         "meas_temp": 25,
     },
     "ชานอ้อย + KOH (กระตุ้นรูพรุนผสม)": {
-        "crop_name": "ชานอ้อย",
+        "crop_name": "ฟาง-แกลบ-ชานอ้อย (เช่น ชานอ้อย แกลบ ฟางข้าว ซังข้าวโพด)",
         "activator": "KOH",
         "ratio": 2.5,
         "carb_temp": 500,

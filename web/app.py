@@ -2502,6 +2502,75 @@ def _on_researcher_input_change() -> None:
         st.session_state["res_preset"] = CUSTOM_PRESET_LABEL
 
 
+# ---- Section 3: slider with − / + buttons for precise one-step changes (also easier on phones) ----
+_STEPPER_CSS = (
+    "<style>"
+    "[data-testid='stMainBlockContainer'] [class*='st-key-stepper_'][class*='st-key-stepper_'] [data-testid='stHorizontalBlock']"
+    "{flex-direction:row !important; flex-wrap:nowrap !important; align-items:center !important; gap:0.35rem !important;}"
+    "[data-testid='stMainBlockContainer'] [class*='st-key-stepper_'][class*='st-key-stepper_'] [data-testid='stHorizontalBlock'] > [data-testid='stColumn']"
+    "{flex:0 0 auto !important; width:auto !important; min-width:0 !important;}"
+    "[data-testid='stMainBlockContainer'] [class*='st-key-stepper_'][class*='st-key-stepper_'] [data-testid='stHorizontalBlock'] > [data-testid='stColumn']:nth-child(2)"
+    "{flex:1 1 auto !important;}"
+    "[class*='st-key-stepper_'] [data-testid='stButton'] button"
+    "{width:1.85rem; min-width:1.85rem; height:1.85rem; min-height:1.85rem; padding:0 !important; border-radius:999px;"
+    "font-weight:700; line-height:1; margin:0;}"
+    "[class*='st-key-stepper_'] [data-testid='stButton'] button p"
+    "{font-size:1.05rem; margin:0;}"
+    "[class*='st-key-stepper_'] .stepper-label"
+    "{font-size:0.875rem; line-height:1.4; color:inherit;}"
+    "[class*='st-key-stepper_'] [data-testid='stHorizontalBlock']"
+    "{margin-top:0.15rem;}"
+    "</style>"
+)
+
+
+def _step_slider_value(key: str, delta: float, lo: float, hi: float, decimals: int, on_change: Any = None) -> None:
+    cur = float(st.session_state.get(key, lo))
+    new = min(hi, max(lo, round(cur + delta, decimals)))
+    st.session_state[key] = int(round(new)) if decimals == 0 else float(new)
+    if callable(on_change):
+        on_change()
+
+
+def _stepper_slider(label: str, **kwargs: Any) -> Any:
+    """st.slider flanked by − / + buttons that move the value by exactly one slider step."""
+    key = kwargs["key"]
+    lo, hi, step = kwargs["min_value"], kwargs["max_value"], kwargs["step"]
+    decimals = 0 if isinstance(step, int) else 1
+    cur = float(st.session_state.get(key, lo))
+    unit_txt = f"{step:g}"
+    help_txt = kwargs.pop("help", None)
+    with st.container(key=f"stepper_{key}"):
+        # Label sits on its own full-width line so it does not wrap inside the narrow slider column on phones
+        st.markdown(
+            f"{_STEPPER_CSS}<div class='stepper-label'>{html.escape(label)}</div>",
+            unsafe_allow_html=True,
+            help=help_txt,
+        )
+        c_minus, c_slider, c_plus = st.columns([1, 10, 1], gap="small", vertical_alignment="center")
+        with c_slider:
+            value = st.slider(label, label_visibility="collapsed", **kwargs)
+        with c_minus:
+            st.button(
+                "−",
+                key=f"{key}_minus",
+                on_click=_step_slider_value,
+                args=(key, -step, lo, hi, decimals, kwargs.get("on_change")),
+                disabled=cur <= lo + 1e-9,
+                help=f"−{unit_txt}",
+            )
+        with c_plus:
+            st.button(
+                "+",
+                key=f"{key}_plus",
+                on_click=_step_slider_value,
+                args=(key, step, lo, hi, decimals, kwargs.get("on_change")),
+                disabled=cur >= hi - 1e-9,
+                help=f"+{unit_txt}",
+            )
+    return value
+
+
 def _render_researcher_predict_tab(lang: str = "th") -> None:
     is_en = lang == "en"
     _init_researcher_state()
@@ -2605,7 +2674,7 @@ def _render_researcher_predict_tab(lang: str = "th") -> None:
                     else "สารกระตุ้นแบบแก๊ส (CO2 / Steam) ไม่ใช้อัตราส่วนสารเคมีต่อชีวมวล (ใช้ค่า 0.0)"
                 )
             else:
-                st.slider(
+                _stepper_slider(
                     "Impregnation Ratio (Agent : Biomass, w/w)"
                     if is_en
                     else "อัตราส่วนสารกระตุ้นต่อชีวมวล (โดยน้ำหนัก)",
@@ -2622,7 +2691,7 @@ def _render_researcher_predict_tab(lang: str = "th") -> None:
                         else "อัตราส่วนน้ำหนักสารกระตุ้นต่อชีวมวลตั้งต้น (เช่น 2.5 คือสารกระตุ้น 2.5 ส่วนต่อชีวมวล 1 ส่วน) หากสูงเกินไปอาจกัดกร่อนผนังรูพรุน"
                     ),
                 )
-            st.slider(
+            _stepper_slider(
                 "Carbonization Temperature (°C)" if is_en else "อุณหภูมิคาร์บอไนซ์ (°C)",
                 min_value=300,
                 max_value=700,
@@ -2636,7 +2705,7 @@ def _render_researcher_predict_tab(lang: str = "th") -> None:
                     else "อุณหภูมิเผาขั้นแรกเพื่อเปลี่ยนชีวมวลเป็นถ่านตั้งต้น ควรต่ำกว่าอุณหภูมิกระตุ้น"
                 ),
             )
-            st.slider(
+            _stepper_slider(
                 "Activation Temperature (°C)" if is_en else "อุณหภูมิกระตุ้น (°C)",
                 min_value=400,
                 max_value=950,
@@ -2650,7 +2719,7 @@ def _render_researcher_predict_tab(lang: str = "th") -> None:
                     else "อุณหภูมิในขั้นตอนเผากระตุ้นเพื่อเปิดรูพรุน (เป็นปัจจัยหลักที่กำหนดขนาดรูพรุนและพื้นที่ผิว)"
                 ),
             )
-            st.slider(
+            _stepper_slider(
                 "Activation Time (hours)" if is_en else "เวลากระตุ้น (ชั่วโมง)",
                 min_value=0.5,
                 max_value=4.0,
@@ -3296,7 +3365,7 @@ def _render_researcher_recommend_tab(lang: str = "th") -> None:
                 ),
             )
         with c2:
-            rec_max_temp = st.slider(
+            rec_max_temp = _stepper_slider(
                 "Maximum Furnace Temperature (°C)" if is_en else "อุณหภูมิสูงสุดของเตาเผา (°C)",
                 min_value=500,
                 max_value=850,
