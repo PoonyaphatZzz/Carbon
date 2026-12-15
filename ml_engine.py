@@ -89,7 +89,7 @@ _ACTIVATOR_TO_MODEL: dict[str, tuple[str, str]] = {
 _STATUS_LABELS: dict[str, str] = {
     "high": "ความเชื่อมั่นสูง (อยู่ในขอบเขตข้อมูลฝึกและมีผลแล็บ)",
     "medium": "ควรระวัง (ข้อมูลใกล้ขอบเขตหรือตัวอย่างฝึกจำกัด)",
-    "low": "ความน่าเชื่อถือต่ำ — ผลเป็นแค่แนวโน้ม (ยังไม่มีผลแล็บ BET/รูพรุน)",
+    "low": "ใช้ดูแนวโน้มเบื้องต้น (ยังไม่มีผลแล็บ BET / รูพรุน)",
     "ood": "นอกขอบเขตข้อมูลฝึก (ควรระวังค่าทำนาย)",
 }
 
@@ -506,7 +506,7 @@ def _assess_domain(
     if ood_reasons:
         return "ood", ood_reasons, max(dist, 3.6)
     if level == 1:
-        l1_reasons = ["ใช้โมเดล Level 1 (ไม่มีผลแล็บ BET/รูพรุน) ความแม่นยำต่ำ (P4 R² = 0.24) ควรใช้ดูแนวโน้มเท่านั้น"] + med_reasons
+        l1_reasons = ["เหมาะสำหรับคัดกรองสภาวะก่อนทดลองจริง หากต้องการผลแม่นยำขึ้นให้กรอกค่า S_BET หรือปริมาตรรูพรุน"] + med_reasons
         return "low", l1_reasons, min(dist, 2.35)
     if med_reasons or dist >= 2.45:
         if not med_reasons:
