@@ -842,8 +842,107 @@ html, body, h1, h2, h3, h4, p, li, label, input, textarea, button, td, th,
 }}
 .conf-dist {{
     font-family: var(--font-mono);
-    font-size: 0.80rem;
+    font-size: 0.78rem;
     color: var(--muted);
+    background: rgba(255, 255, 255, 0.72);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.14rem 0.48rem;
+}}
+
+/* P4 Benchmark Accuracy Comparison Card */
+.p4-card {{
+    background: var(--panel-soft);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.82rem 1.05rem;
+    margin: -0.25rem 0 0.95rem 0;
+}}
+.p4-header {{
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.58rem;
+}}
+.p4-title {{
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--ink);
+}}
+.p4-note {{
+    font-size: 0.76rem;
+    color: var(--muted);
+}}
+.p4-rows {{
+    display: flex;
+    flex-direction: column;
+    gap: 0.42rem;
+}}
+.p4-row {{
+    display: grid;
+    grid-template-columns: minmax(185px, 1.35fr) 1.5fr auto;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.36rem 0.55rem;
+    border-radius: 5px;
+    border: 1px solid transparent;
+}}
+.p4-row.active-lab {{
+    background: rgba(31, 77, 54, 0.06);
+    border-color: rgba(31, 77, 54, 0.24);
+}}
+.p4-row.active-synth {{
+    background: rgba(180, 83, 9, 0.06);
+    border-color: rgba(180, 83, 9, 0.26);
+}}
+.p4-label {{
+    font-size: 0.80rem;
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+}}
+.p4-row:not(.active-lab):not(.active-synth) .p4-label {{
+    color: var(--muted);
+}}
+.p4-active-tag {{
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 0.06rem 0.38rem;
+    border-radius: 3px;
+    color: #FFFFFF;
+    background: #1F4D36;
+}}
+.p4-active-tag.amber {{
+    background: #B45309;
+}}
+.p4-track {{
+    height: 9px;
+    background: #EAECE6;
+    border-radius: 999px;
+    overflow: hidden;
+}}
+.p4-fill {{
+    height: 100%;
+    border-radius: 999px;
+}}
+.p4-metrics {{
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    color: var(--ink);
+    white-space: nowrap;
+}}
+.p4-row:not(.active-lab):not(.active-synth) .p4-metrics {{
+    color: var(--muted);
+}}
+@media (max-width: 720px) {{
+    .p4-row {{
+        grid-template-columns: 1fr;
+        gap: 0.28rem;
+    }}
 }}
 .ood-list {{
     margin: 0.48rem 0 0 1.15rem;
@@ -1005,6 +1104,33 @@ table.ed-table td.num {{
 }}
 
 /* Buttons */
+button[kind="primary"],
+button[data-testid="stBaseButton-primary"],
+[data-testid="stButton"] button[kind="primary"] {{
+    background: #1F4D36 !important;
+    background-color: #1F4D36 !important;
+    color: #FFFFFF !important;
+    border: 1px solid #1F4D36 !important;
+    font-weight: 600 !important;
+}}
+button[kind="primary"]:hover,
+button[data-testid="stBaseButton-primary"]:hover,
+[data-testid="stButton"] button[kind="primary"]:hover {{
+    background: #163827 !important;
+    background-color: #163827 !important;
+    border-color: #163827 !important;
+    color: #FFFFFF !important;
+}}
+button[kind="primary"] p,
+button[kind="primary"] span,
+button[data-testid="stBaseButton-primary"] p,
+button[data-testid="stBaseButton-primary"] span,
+[data-testid="stButton"] button[kind="primary"] p,
+[data-testid="stButton"] button[kind="primary"] span {{
+    color: #FFFFFF !important;
+    font-weight: 600 !important;
+}}
+
 [data-testid="stDownloadButton"] button {{
     background: var(--leaf) !important;
     color: #FFFFFF !important;
@@ -1580,7 +1706,7 @@ def _render_researcher_predict_tab() -> None:
         st.markdown(
             "<div class='result-sheet'>"
             f"<div class='result-heading'>ค่าทำนายความสามารถในการดูดซับ CO2 (ที่ 1 bar, {inputs['meas_temp']} °C) · "
-            f"<span class='mono-inline'>Level {res['model_level']} ({html.escape(res['model_name'])}, ±{res['q_hat_80']:.2f})</span></div>"
+            f"<span class='mono-inline'>±{res['q_hat_80']:.2f}</span></div>"
             "<div class='uptake-row'>"
             f"<span class='uptake-num'>{uptake:.2f}</span>"
             f"<span class='uptake-unit'>{mmol_tip}</span>"
@@ -1611,15 +1737,55 @@ def _render_researcher_predict_tab() -> None:
                 "สภาวะการสังเคราะห์ทั้งหมดอยู่ในช่วงที่มีข้อมูลงานวิจัยรองรับอย่างเพียงพอ</div>"
             )
 
+        ood_reasons = res.get("ood_reasons", [])
+        if res["status_tier"] == "ood":
+            range_label = "Range Check: นอกช่วงฝึก"
+        elif res["status_tier"] == "medium" or any(
+            ("ใกล้ขอบ" in r or "ตัวอย่าง" in r) for r in ood_reasons
+        ):
+            range_label = "Range Check: ใกล้ขอบช่วงฝึก"
+        else:
+            range_label = "Range Check: อยู่ในช่วงฝึก"
+
+        range_tip_html = _tooltip_html(
+            range_label,
+            "ตรวจสอบว่าค่าสภาวะที่กรอกอยู่ในช่วงต่ำสุด–สูงสุด (min–max) ของงานวิจัยที่ใช้ฝึกโมเดลหรือไม่",
+            align="right",
+        )
+
+        is_lab_mode = res.get("model_level") == 2
+        lab_row_cls = "p4-row active-lab" if is_lab_mode else "p4-row"
+        synth_row_cls = "p4-row active-synth" if not is_lab_mode else "p4-row"
+        lab_badge = "<span class='p4-active-tag'>ใช้งานอยู่</span>" if is_lab_mode else ""
+        synth_badge = "<span class='p4-active-tag amber'>ใช้งานอยู่</span>" if not is_lab_mode else ""
+        lab_fill = "#1F4D36" if is_lab_mode else "#8DA598"
+        synth_fill = "#B45309" if not is_lab_mode else "#CFA178"
+
         st.markdown(
             f"<div class='conf-banner' style='background:{pal['bg']}; border:1px solid {pal['border']}; border-left:4px solid {pal['color']};'>"
             "<div class='conf-header'>"
             f"<span class='conf-status' style='color:{pal['color']};'>{html.escape(res['status_label'])}</span>"
+            f"<span class='conf-dist'>{range_tip_html}</span>"
             "</div>"
             f"{reasons_block}"
             "</div>"
-            "<div style='font-size:0.78rem; color:#4A5D52; margin:-0.25rem 0 0.75rem 0.1rem;'>"
-            "ทดสอบกับบทความใหม่ปี 2026 (P4): R² = 0.53, MAE = 1.04 mmol/g (มีผลแล็บ) · R² = 0.24, MAE = 1.35 mmol/g (ไม่มีผลแล็บ) — ใช้คัดกรองก่อนทดลอง ไม่ใช่แทนการวัดจริง"
+            "<div class='p4-card'>"
+            "<div class='p4-header'>"
+            "<span class='p4-title'>ทดสอบกับบทความใหม่ปี 2026 (P4 Benchmark)</span>"
+            "<span class='p4-note'>ใช้คัดกรองก่อนทดลอง ไม่ใช่แทนการวัดจริง</span>"
+            "</div>"
+            "<div class='p4-rows'>"
+            f"<div class='{lab_row_cls}'>"
+            f"<div class='p4-label'>มีผลแล็บ (BET / รูพรุน){lab_badge}</div>"
+            f"<div class='p4-track'><div class='p4-fill' style='width:53%; background:{lab_fill};'></div></div>"
+            "<div class='p4-metrics'>R² = 0.53 · MAE 1.04 mmol/g</div>"
+            "</div>"
+            f"<div class='{synth_row_cls}'>"
+            f"<div class='p4-label'>ไม่มีผลแล็บ (สภาวะสังเคราะห์){synth_badge}</div>"
+            f"<div class='p4-track'><div class='p4-fill' style='width:24%; background:{synth_fill};'></div></div>"
+            "<div class='p4-metrics'>R² = 0.24 · MAE 1.35 mmol/g</div>"
+            "</div>"
+            "</div>"
             "</div>",
             unsafe_allow_html=True,
         )
