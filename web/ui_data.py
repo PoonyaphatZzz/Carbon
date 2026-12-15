@@ -24,55 +24,86 @@ FARMER_CROPS: list[dict] = [
     {
         "id": "coconut_shell",
         "name": "กะลามะพร้าว",
+        "name_en": "Coconut Shell",
         "group_label": "เปลือกแข็ง/เมล็ด",
+        "group_label_en": "Hard Shell / Seed",
         "model_group": "เปลือกแข็ง/เมล็ด",
         "note": "พบมากในภาคใต้และภาคกลาง เนื้อแข็งคาร์บอนคงตัวสูง ให้รูพรุนละเอียดดี",
+        "note_en": "Dense lignocellulosic shell with high fixed carbon, yielding well-developed fine micropores upon activation.",
         "photo_file": "coconut.jpg",
     },
     {
         "id": "fruit_peel",
         "name": "เปลือกผลไม้ (ส้มโอ ทุเรียน กล้วย)",
+        "name_en": "Fruit Peel (Pomelo, Durian, Banana)",
         "group_label": "เปลือกผลไม้",
+        "group_label_en": "Fruit Peel",
         "model_group": "เปลือกผลไม้",
         "note": "เปลือกผลไม้เหลือทิ้งจากตลาดและโรงงานแปรรูปผลไม้ มีหมู่ฟังก์ชันออกซิเจนตามธรรมชาติ",
+        "note_en": "Agro-industrial fruit peel waste naturally rich in oxygen-containing surface functional groups and porous cellulose.",
         "photo_file": "pomelo.jpg",
     },
     {
         "id": "sugarcane_bagasse",
         "name": "ชานอ้อย",
+        "name_en": "Sugarcane Bagasse",
         "group_label": "ฟาง-แกลบ-ชานอ้อย",
+        "group_label_en": "Straw–Husk–Bagasse",
         "model_group": "ฟาง-แกลบ-ชานอ้อย",
         "note": "เหลือทิ้งจากโรงงานน้ำตาลและไร่อ้อย มีเส้นใยเซลลูโลสสูง เหมาะกับการกระตุ้นสร้างรูพรุนผสม",
+        "note_en": "Fibrous sugar-mill residue high in cellulose and hemicellulose, well suited for hierarchical micro-/mesopore activation.",
         "photo_file": "sugarcane.jpg",
     },
     {
         "id": "rice_husk_straw",
         "name": "แกลบและฟางข้าว",
+        "name_en": "Rice Husk & Straw",
         "group_label": "ฟาง-แกลบ-ชานอ้อย",
+        "group_label_en": "Straw–Husk–Bagasse",
         "model_group": "ฟาง-แกลบ-ชานอ้อย",
         "note": "หาได้ทั่วไปตามโรงสีและแปลงนา มีซิลิกาธรรมชาติสูงจึงควรเลือกสารกระตุ้นที่เหมาะสม",
+        "note_en": "Abundant milling and harvest residue with naturally high biogenic silica content; activating agent selection is critical for porosity.",
         "photo_file": "rice_straw.jpg",
     },
     {
         "id": "corncob",
         "name": "ซังข้าวโพด",
+        "name_en": "Corncob",
         "group_label": "ฟาง-แกลบ-ชานอ้อย",
+        "group_label_en": "Straw–Husk–Bagasse",
         "model_group": "ฟาง-แกลบ-ชานอ้อย",
         "note": "เศษเหลือหลังเก็บเกี่ยวในภาคเหนือและอีสาน โครงสร้างโปร่งและกระตุ้นรูพรุนได้ง่าย",
+        "note_en": "Post-harvest residue with an open, low-density lignocellulosic matrix that is readily activated into porous carbon.",
         "photo_file": "corn.jpg",
     },
     {
         "id": "bamboo_wood",
         "name": "ไม้ไผ่และเศษไม้",
+        "name_en": "Bamboo & Wood Waste",
         "group_label": "อื่น ๆ",
+        "group_label_en": "Other Biomass",
         "model_group": "อื่น ๆ",
         "note": "เศษไผ่และขี้เลื่อยโรงไม้ ให้โครงสร้างรูพรุนสม่ำเสมอและคงรูปหลังเผาได้ดี (โมเดลจัดไม้ไว้ในกลุ่มอื่น ๆ)",
+        "note_en": "Bamboo offcuts and sawmill sawdust offering uniform pore structure and good thermal structural retention (classified under Other Biomass in the model).",
         "photo_file": "bamboo.jpg",
     },
 ]
 
 _CROP_TO_MODEL_GROUP: dict[str, str] = {
     c["name"]: c["model_group"] for c in FARMER_CROPS
+}
+
+_CROP_BY_KEY: dict[str, dict] = {}
+for _crop in FARMER_CROPS:
+    _CROP_BY_KEY[_crop["name"]] = _crop
+    _CROP_BY_KEY[_crop["name_en"]] = _crop
+
+_GROUP_TH_TO_EN: dict[str, str] = {
+    "เปลือกแข็ง/เมล็ด": "Hard Shell / Seed",
+    "เปลือกผลไม้": "Fruit Peel",
+    "ฟาง-แกลบ-ชานอ้อย": "Straw–Husk–Bagasse",
+    "อื่น ๆ": "Other Biomass",
+    "สาหร่าย": "Algae",
 }
 
 # Training rows per biomass_group in the v2 model (models/v2/results/data_used.csv, 512 rows)
@@ -85,14 +116,75 @@ TRAIN_ROWS_BY_GROUP: dict[str, int] = {
 }
 
 
-def crop_display_label(crop_name: str) -> str:
+def _normalize_lang(lang: str | None) -> str:
+    return "en" if str(lang or "th").strip().lower().startswith("en") else "th"
+
+
+def _find_crop(crop_name: str) -> dict | None:
+    text = (crop_name or "").strip()
+    if not text:
+        return None
+    exact = _CROP_BY_KEY.get(text)
+    if exact is not None:
+        return exact
+    low = text.lower()
+    for crop in FARMER_CROPS:
+        if text.startswith(crop["name"]) or low.startswith(crop["name_en"].lower()):
+            return crop
+    for crop in FARMER_CROPS:
+        if crop["name"] in text or crop["name_en"].lower() in low:
+            return crop
+    return None
+
+
+def crop_display_label(crop_name: str, lang: str = "th") -> str:
     """Dropdown label: '[model group] crop name' so crops sort visually by the model's 5 groups."""
+    crop = _CROP_BY_KEY.get(crop_name)
+    if _normalize_lang(lang) == "en":
+        if crop:
+            return f"[{crop['group_label_en']}] {crop['name_en']}"
+        group = _CROP_TO_MODEL_GROUP.get(crop_name)
+        if group:
+            return f"[{_GROUP_TH_TO_EN.get(group, group)}] {crop_name}"
+        return crop_name
+    if crop:
+        return f"[{crop['model_group']}] {crop['name']}"
     group = _CROP_TO_MODEL_GROUP.get(crop_name)
     return f"[{group}] {crop_name}" if group else crop_name
 
 
+def crop_group_label(crop_name: str, lang: str = "th") -> str:
+    """Return localized material group label for a crop name or group key."""
+    crop = _CROP_BY_KEY.get(crop_name)
+    if _normalize_lang(lang) == "en":
+        if crop:
+            return str(crop["group_label_en"])
+        return _GROUP_TH_TO_EN.get(crop_name, crop_name)
+    if crop:
+        return str(crop["group_label"])
+    return crop_name
+
+
+def crop_note(crop_name: str, lang: str = "th") -> str:
+    """Return localized biomass note for a crop."""
+    crop = _CROP_BY_KEY.get(crop_name)
+    if not crop:
+        return ""
+    return str(crop["note_en"] if _normalize_lang(lang) == "en" else crop["note"])
+
+
+def crop_name_label(crop_name: str, lang: str = "th") -> str:
+    """Return localized crop display name without group prefix."""
+    crop = _CROP_BY_KEY.get(crop_name)
+    if not crop:
+        return crop_name
+    return str(crop["name_en"] if _normalize_lang(lang) == "en" else crop["name"])
+
+
 def crop_train_rows(crop_name: str) -> int | None:
-    return TRAIN_ROWS_BY_GROUP.get(_CROP_TO_MODEL_GROUP.get(crop_name, ""))
+    crop = _CROP_BY_KEY.get(crop_name)
+    group = crop["model_group"] if crop else _CROP_TO_MODEL_GROUP.get(crop_name, "")
+    return TRAIN_ROWS_BY_GROUP.get(group)
 
 _ACTIVATOR_TO_ENGINE: dict[str, str] = {
     "KOH": "KOH",
@@ -121,6 +213,16 @@ _ACT_REASONS: dict[str, str] = {
     "H3PO4": "เกิดพันธะฟอสเฟตช่วยคงผลผลิตถ่านที่อุณหภูมิปานกลางและล้างออกง่าย",
     "CO2": "กระตุ้นทางกายภาพด้วยแก๊ส CO2 โดยไม่ใช้สารเคมีกัดกร่อนและไม่เกิดน้ำเสียด่าง",
     "Steam": "กระตุ้นทางกายภาพด้วยไอน้ำ ช่วยเปิดรูพรุนโดยไม่ใช้สารเคมีกัดกร่อนและไม่เกิดน้ำเสียด่าง",
+}
+
+_ACT_REASONS_EN: dict[str, str] = {
+    "KOH": "Effectively etches carbon walls via redox and intercalation reactions to generate narrow ultramicropores (< 0.7 nm) ideal for CO2 capture",
+    "NaOH": "Strong alkali agent that creates fine microporosity through chemical etching at lower reagent cost than KOH",
+    "K2CO3": "Promotes micropore development via milder chemical activation with less furnace corrosion than strong alkalis",
+    "ZnCl2": "Acts as a dehydrating template during pyrolysis to build porosity at low-to-moderate activation temperatures",
+    "H3PO4": "Forms phosphate cross-links that preserve carbon yield at moderate temperatures and wash out easily",
+    "CO2": "Physical gas-phase activation with CO2 that develops microporosity without corrosive reagents or alkaline wastewater",
+    "Steam": "Physical steam gasification that opens micropores cleanly without corrosive chemical agents or alkaline effluent",
 }
 
 EQUIPMENT_TIERS: dict[str, dict] = {
@@ -202,6 +304,22 @@ RESEARCHER_PRESETS: dict[str, dict] = {
     },
 }
 
+_PRESET_LABELS_EN: dict[str, str] = {
+    "กำหนดเอง": "Custom",
+    "กะลามะพร้าว + KOH (มาตรฐาน)": "Coconut Shell + KOH (Standard)",
+    "แกลบ + KOH เติมไนโตรเจน": "Rice Husk + KOH (N-doped)",
+    "ซังข้าวโพด + H3PO4 (อุณหภูมิปานกลาง)": "Corncob + H3PO4 (Moderate Temp)",
+    "ไม้ไผ่ + K2CO3 (ลดการกัดกร่อน)": "Bamboo + K2CO3 (Low-Corrosion)",
+    "ชานอ้อย + KOH (กระตุ้นรูพรุนผสม)": "Sugarcane Bagasse + KOH (Hierarchical Pores)",
+}
+
+
+def preset_display_label(preset_name: str, lang: str = "th") -> str:
+    """Return localized display label for a researcher preset key."""
+    if _normalize_lang(lang) == "en":
+        return _PRESET_LABELS_EN.get(preset_name, preset_name)
+    return preset_name
+
 
 def _fmt_metric(val: Any) -> str:
     if val is None:
@@ -258,21 +376,14 @@ TRAINING_SCOPE_ROWS: list[dict[str, str]] = get_training_scope_rows(level=1)
 
 
 def _resolve_crop(crop_name: str) -> str:
-    text = (crop_name or "").strip()
-    for crop in FARMER_CROPS:
-        if text == crop["name"]:
-            return crop["name"]
-    for crop in FARMER_CROPS:
-        if text.startswith(crop["name"]):
-            return crop["name"]
-    for crop in FARMER_CROPS:
-        if crop["name"] in text:
-            return crop["name"]
-    return FARMER_CROPS[0]["name"]
+    crop = _find_crop(crop_name)
+    return crop["name"] if crop else FARMER_CROPS[0]["name"]
 
 
-def _ratio_display(activator: str, ratio: float) -> str:
+def _ratio_display(activator: str, ratio: float, lang: str = "th") -> str:
     if _is_gas_activator(activator):
+        if _normalize_lang(lang) == "en":
+            return "Gas (0.0)"
         return "ไม่ใช้สารเคมี (ไอน้ำ)" if activator == "Steam" else "ไม่ใช้สารเคมี (แก๊ส CO2)"
     return f"{ratio:.1f} : 1"
 
@@ -305,8 +416,9 @@ def _to_engine_inputs(inputs: dict[str, Any]) -> dict[str, Any]:
     return payload
 
 
-def _format_engine_result(res: dict[str, Any]) -> dict[str, Any]:
+def _format_engine_result(res: dict[str, Any], lang: str = "th") -> dict[str, Any]:
     """Adapt ``ml_engine.predict_uptake`` response for ``web/app.py``."""
+    norm_lang = _normalize_lang(lang)
     uptake = float(res["uptake_mmol_g"])
     shap_items: list[dict[str, Any]] = []
     for item in res.get("shap_contributions", []):
@@ -315,9 +427,12 @@ def _format_engine_result(res: dict[str, Any]) -> dict[str, Any]:
             continue
         reason = str(item.get("reason") or item.get("sentence", ""))
         if impact < 0:
-            reason = reason.replace("เพิ่มค่าทำนาย", "ลดค่าทำนาย")
-            if "เพิ่ม" in reason and "ลด" not in reason:
-                reason = reason.replace("เพิ่ม", "ลด")
+            if norm_lang == "en":
+                reason = reason.replace("increases prediction", "decreases prediction")
+            else:
+                reason = reason.replace("เพิ่มค่าทำนาย", "ลดค่าทำนาย")
+                if "เพิ่ม" in reason and "ลด" not in reason:
+                    reason = reason.replace("เพิ่ม", "ลด")
         shap_items.append(
             {
                 "label": str(item.get("feature", "")),
@@ -329,14 +444,27 @@ def _format_engine_result(res: dict[str, Any]) -> dict[str, Any]:
     shown_sum = round(sum(float(s["impact"]) for s in shap_items), 2)
     residual = round(uptake - (base_val + shown_sum), 2)
     if abs(residual) >= 0.01:
-        verb = "เพิ่มค่าทำนาย" if residual > 0 else "ลดค่าทำนาย"
-        shap_items.append(
-            {
-                "label": "ตัวแปรอื่นรวม",
-                "impact": residual,
-                "reason": f"ตัวแปรอื่นรวม {verb} ({residual:+.2f} mmol/g) เพื่อให้ผลรวมตรงกับค่าทำนาย",
-            }
-        )
+        if norm_lang == "en":
+            verb = "increase prediction" if residual > 0 else "decrease prediction"
+            shap_items.append(
+                {
+                    "label": "Other Factors (Net Residual)",
+                    "impact": residual,
+                    "reason": (
+                        f"Other factors {verb} ({residual:+.2f} mmol/g) "
+                        "so contributions match the predicted uptake"
+                    ),
+                }
+            )
+        else:
+            verb = "เพิ่มค่าทำนาย" if residual > 0 else "ลดค่าทำนาย"
+            shap_items.append(
+                {
+                    "label": "ตัวแปรอื่นรวม",
+                    "impact": residual,
+                    "reason": f"ตัวแปรอื่นรวม {verb} ({residual:+.2f} mmol/g) เพื่อให้ผลรวมตรงกับค่าทำนาย",
+                }
+            )
     return {
         "uptake_mmol_g": uptake,
         "uptake_mg_g": round(uptake * _CO2_MMOL_TO_MG_PER_G, 1),
@@ -354,11 +482,16 @@ def _format_engine_result(res: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def get_researcher_preview(inputs: dict[str, Any], level: int | None = None) -> dict[str, Any]:
-    """Run real trained Level 1 (RF) or Level 2 (LightGBM) prediction for ``web/app.py``."""
+def get_researcher_preview(
+    inputs: dict[str, Any],
+    level: int | None = None,
+    lang: str = "th",
+) -> dict[str, Any]:
+    """Run real trained Level 1 (RF) or Level 2 (RF) prediction for ``web/app.py``."""
+    norm_lang = _normalize_lang(lang)
     engine_payload = _to_engine_inputs(inputs)
-    res = ml_engine.predict_uptake(engine_payload, level=level)
-    return _format_engine_result(res)
+    res = ml_engine.predict_uptake(engine_payload, level=level, lang=norm_lang)
+    return _format_engine_result(res, lang=norm_lang)
 
 
 def _candidate_grid(
@@ -368,7 +501,9 @@ def _candidate_grid(
     meas_temp: int,
     level: int = 1,
     extra_inputs: dict[str, Any] | None = None,
+    lang: str = "th",
 ) -> list[dict]:
+    norm_lang = _normalize_lang(lang)
     crop = _resolve_crop(crop_name)
     valid_acts = [a for a in activators if a in _ACTIVATOR_TO_ENGINE] or ["CO2", "Steam", "H3PO4"]
     capped_temp = max(480, min(880, int(max_temp)))
@@ -399,7 +534,7 @@ def _candidate_grid(
                     if extra_inputs:
                         ui_inp.update(extra_inputs)
                     eng_inp = _to_engine_inputs(ui_inp)
-                    res = ml_engine.predict_uptake(eng_inp, level=level)
+                    res = ml_engine.predict_uptake(eng_inp, level=level, lang=norm_lang)
                     conf_level = str(res["confidence_level"])
                     if conf_level == "ood":
                         continue
@@ -409,7 +544,7 @@ def _candidate_grid(
                             "crop": crop,
                             "activator": act,
                             "ratio": ratio,
-                            "ratio_str": _ratio_display(act, ratio),
+                            "ratio_str": _ratio_display(act, ratio, lang=norm_lang),
                             "act_temp": temp,
                             "act_time": act_time,
                             "n_doped": n_doped,
@@ -445,8 +580,40 @@ def _candidate_grid(
     return candidates
 
 
-def _build_farmer_steps(crop: str, act: str, ratio_str: str, temp_c: int, time_h: float, n_doped: bool) -> list[str]:
+def _build_farmer_steps(
+    crop: str,
+    act: str,
+    ratio_str: str,
+    temp_c: int,
+    time_h: float,
+    n_doped: bool,
+    lang: str = "th",
+) -> list[str]:
+    norm_lang = _normalize_lang(lang)
     carb_temp = 450 if temp_c <= 550 else 500
+    if norm_lang == "en":
+        disp_crop = crop_name_label(crop, lang="en")
+        step1 = (
+            f"Dry {disp_crop} thoroughly, crush into small pieces, and carbonize "
+            f"into biochar at approximately {carb_temp} °C."
+        )
+        if _is_gas_activator(act):
+            step2 = (
+                "Impregnate the biochar with dilute urea solution for nitrogen doping "
+                "and dry before loading into the furnace."
+                if n_doped
+                else "No corrosive chemical impregnation is needed; load the biochar directly for physical activation."
+            )
+            gas_label = "steam" if act == "Steam" else "CO2 gas"
+            step3 = f"Activate at {temp_c} °C for {time_h:.1f} h under {gas_label} flow to develop microporosity."
+            step4 = "Cool the activated carbon inside the sealed furnace and store in a dry, airtight container (no chemical washing required)."
+        else:
+            n_note = " together with a small amount of urea for nitrogen doping" if n_doped else ""
+            step2 = f"Mix or impregnate the biochar with {act} at a {ratio_str} mass ratio{n_note} and dry slightly."
+            step3 = f"Activate in the furnace at {temp_c} °C continuously for {time_h:.1f} h."
+            step4 = "Allow to cool, then wash repeatedly with clean water until neutral (pH ~7) before drying."
+        return [step1, step2, step3, step4]
+
     step1 = f"ตาก{crop}ให้แห้งสนิทและบดย่อยเป็นชิ้นเล็ก จากนั้นเผาเป็นถ่านตั้งต้นที่อุณหภูมิประมาณ {carb_temp} °C"
     if _is_gas_activator(act):
         step2 = (
@@ -465,12 +632,19 @@ def _build_farmer_steps(crop: str, act: str, ratio_str: str, temp_c: int, time_h
     return [step1, step2, step3, step4]
 
 
-def get_farmer_recommendations(crop_name: str, max_temp: int, activators: list[str]) -> list[dict]:
-    """Return 3 distinct plain-Thai recipes scored by the real trained Level 1 model."""
+def get_farmer_recommendations(
+    crop_name: str,
+    max_temp: int,
+    activators: list[str],
+    lang: str = "th",
+) -> list[dict]:
+    """Return 3 distinct synthesis recipes scored by the real trained Level 1 model."""
+    norm_lang = _normalize_lang(lang)
     crop = _resolve_crop(crop_name)
-    pool = _candidate_grid(crop, max_temp, activators, meas_temp=25, level=1)
+    disp_crop = crop_name_label(crop, lang=norm_lang)
+    pool = _candidate_grid(crop, max_temp, activators, meas_temp=25, level=1, lang=norm_lang)
     if not pool:
-        pool = _candidate_grid(crop, max_temp, ["CO2", "Steam", "H3PO4"], meas_temp=25, level=1)
+        pool = _candidate_grid(crop, max_temp, ["CO2", "Steam", "H3PO4"], meas_temp=25, level=1, lang=norm_lang)
 
     chosen: list[dict] = []
     seen_acts: set[str] = set()
@@ -509,9 +683,19 @@ def get_farmer_recommendations(crop_name: str, max_temp: int, activators: list[s
     for idx, cand in enumerate(chosen[:3], start=1):
         pred = cand["pred"]
         uptake = pred["uptake_mmol_g"]
-        grade = "ดีมาก" if uptake >= 4.2 else ("ดี" if uptake >= 3.2 else "พอใช้")
-        confidence = "มั่นใจสูง" if pred["status_tier"] == "high" else "มั่นใจปานกลาง"
-        n_tag = " พร้อมเติมไนโตรเจน" if cand["n_doped"] else ""
+        if norm_lang == "en":
+            grade = "Excellent" if uptake >= 4.2 else ("Good" if uptake >= 3.2 else "Fair")
+            confidence = "High Reliability" if pred["status_tier"] == "high" else "Moderate Reliability"
+            n_tag = " with nitrogen doping" if cand["n_doped"] else ""
+            summary_line = (
+                f"{disp_crop} activated with {cand['activator']} at {cand['act_temp']} °C "
+                f"for {cand['act_time']:.1f} h{n_tag}"
+            )
+        else:
+            grade = "ดีมาก" if uptake >= 4.2 else ("ดี" if uptake >= 3.2 else "พอใช้")
+            confidence = "มั่นใจสูง" if pred["status_tier"] == "high" else "มั่นใจปานกลาง"
+            n_tag = " พร้อมเติมไนโตรเจน" if cand["n_doped"] else ""
+            summary_line = f"ใช้{crop}กระตุ้นด้วย {cand['activator']} ที่ {cand['act_temp']} °C นาน {cand['act_time']:.1f} ชม.{n_tag}"
         results.append(
             {
                 "rank": idx,
@@ -526,7 +710,7 @@ def get_farmer_recommendations(crop_name: str, max_temp: int, activators: list[s
                 "temp_c": cand["act_temp"],
                 "time_h": cand["act_time"],
                 "n_doped": cand["n_doped"],
-                "summary_line": f"ใช้{crop}กระตุ้นด้วย {cand['activator']} ที่ {cand['act_temp']} °C นาน {cand['act_time']:.1f} ชม.{n_tag}",
+                "summary_line": summary_line,
                 "steps": _build_farmer_steps(
                     crop,
                     cand["activator"],
@@ -534,6 +718,7 @@ def get_farmer_recommendations(crop_name: str, max_temp: int, activators: list[s
                     cand["act_temp"],
                     cand["act_time"],
                     cand["n_doped"],
+                    lang=norm_lang,
                 ),
             }
         )
@@ -547,8 +732,10 @@ def get_researcher_top5(
     meas_temp: int = 25,
     level: int = 1,
     extra_inputs: dict[str, Any] | None = None,
+    lang: str = "th",
 ) -> list[dict]:
     """Return top-5 diverse synthesis conditions scored by the real trained model."""
+    norm_lang = _normalize_lang(lang)
     crop = _resolve_crop(crop_name)
     raw_pool = _candidate_grid(
         crop,
@@ -557,6 +744,7 @@ def get_researcher_top5(
         meas_temp=meas_temp,
         level=level,
         extra_inputs=extra_inputs,
+        lang=norm_lang,
     )
     # Collapse recipes with identical predictions and synthesis parameters into one row
     merged_groups: dict[tuple, list[dict]] = {}
@@ -574,18 +762,24 @@ def get_researcher_top5(
         merged_groups.setdefault(key, []).append(cand)
 
     pool: list[dict] = []
+    act_sep = " or " if norm_lang == "en" else " หรือ "
     for group in merged_groups.values():
         first = dict(group[0])
         acts: list[str] = []
         for item in group:
-            if item["activator"] not in acts:
-                acts.append(item["activator"])
+            act_name = str(item["activator"])
+            if norm_lang == "en":
+                act_name = _ACTIVATOR_TO_ENGINE.get(act_name, act_name)
+            if act_name not in acts:
+                acts.append(act_name)
+        if acts and norm_lang == "en":
+            first["activator"] = acts[0]
         if len(acts) > 1:
-            # "A หรือ B" = use either one (the model predicts the same value), not a mixture
-            first["activator"] = " หรือ ".join(acts)
+            # "A หรือ B" / "A or B" = use either one (the model predicts the same value), not a mixture
+            first["activator"] = act_sep.join(acts)
             first["_merged_activators"] = acts
             if all(_is_gas_activator(a) for a in acts):
-                first["ratio_str"] = "ไม่ใช้สารเคมี (แก๊ส)"
+                first["ratio_str"] = "Gas (0.0)" if norm_lang == "en" else "ไม่ใช้สารเคมี (แก๊ส)"
         pool.append(first)
 
     # Collapse N-doping twins: same recipe with/without N whose predictions differ by <= 0.05 mmol/g.
@@ -672,40 +866,84 @@ def get_researcher_top5(
         reverse=True,
     )
 
-    tier_labels = {
-        "high": "ความเชื่อมั่นสูง",
-        "medium": "ควรระวัง (ตัวอย่างจำกัด)",
-        "low": "แนวโน้มเบื้องต้น (Level 1)",
-        "ood": "นอกขอบเขตข้อมูล",
-    }
+    tier_labels = (
+        {
+            "high": "High Reliability",
+            "medium": "Caution (Limited Samples)",
+            "low": "Preliminary Trend",
+            "ood": "Out of Training Range",
+        }
+        if norm_lang == "en"
+        else {
+            "high": "ความเชื่อมั่นสูง",
+            "medium": "ควรระวัง (ตัวอย่างจำกัด)",
+            "low": "แนวโน้มเบื้องต้น",
+            "ood": "นอกขอบเขตข้อมูล",
+        }
+    )
     rows: list[dict] = []
     for idx, cand in enumerate(selected[:5], start=1):
         pred = cand["pred"]
         act = cand["activator"]
         merged_acts = cand.get("_merged_activators", [])
         n_either = bool(cand.get("_n_either"))
-        act_reason = _ACT_REASONS.get(act, "ช่วยพัฒนาโครงสร้างรูพรุนสำหรับดักจับ CO2")
-        if n_either:
-            n_text = "จะเติมไนโตรเจนหรือไม่ก็ได้ (ค่าทำนายต่างกันไม่เกิน 0.05 mmol/g)"
-            n_doped_text = "เลือกได้"
-        elif cand["n_doped"]:
-            n_text = "ร่วมกับการเติมไนโตรเจนเพื่อเพิ่มจุดจับ CO2 เชิงเคมี"
-            n_doped_text = "เติม"
-        else:
-            n_text = "เน้นโครงสร้างรูพรุนไมโครพอร์บริสุทธิ์โดยไม่เติมไนโตรเจน"
-            n_doped_text = "ไม่เติม"
         ci_half_width = (pred["ci80_high"] - pred["ci80_low"]) / 2.0
-        confidence = (
-            "ช่วงกว้าง ควรระวัง"
-            if ci_half_width > 2.98
-            else tier_labels.get(pred["status_tier"], "แนวโน้มเบื้องต้น")
-        )
-        reason = f"{act_reason} ที่อุณหภูมิ {cand['act_temp']} °C (ไม่เกินเพดาน {max_temp} °C) {n_text}"
-        if len(merged_acts) > 1:
-            reason += (
-                f" — เลือกใช้ {' หรือ '.join(merged_acts)} ตัวใดตัวหนึ่ง (ไม่ต้องผสมกัน) "
-                "โมเดลทำนายได้ค่าเท่ากันเพราะข้อมูลฝึกของสารเหล่านี้มีน้อย"
+
+        if norm_lang == "en":
+            if act in _ACT_REASONS_EN:
+                act_reason = _ACT_REASONS_EN[act]
+            elif merged_acts and all(_is_gas_activator(a) for a in merged_acts):
+                act_reason = (
+                    "Physical gas-phase activation that opens micropores cleanly without "
+                    "corrosive chemical agents or alkaline effluent"
+                )
+            else:
+                act_reason = "Develops porous carbon structure favorable for CO2 adsorption"
+
+            if n_either:
+                n_text = "where nitrogen doping is optional (predicted difference <= 0.05 mmol/g)"
+                n_doped_text = "Optional"
+            elif cand["n_doped"]:
+                n_text = "combined with nitrogen doping to increase basic surface sites for chemical CO2 affinity"
+                n_doped_text = "N-doped"
+            else:
+                n_text = "focusing on pure microporous carbon structure without nitrogen doping"
+                n_doped_text = "Un-doped"
+
+            confidence = (
+                "Wide Interval — Caution"
+                if ci_half_width > 2.98
+                else tier_labels.get(pred["status_tier"], "Preliminary Trend")
             )
+            reason = f"{act_reason}; activated at {cand['act_temp']} °C (within the {max_temp} °C ceiling), {n_text}"
+            if len(merged_acts) > 1:
+                reason += (
+                    f" — use either {' or '.join(merged_acts)} (do not mix). "
+                    "Limited training samples; the model predicts identical values for these agents"
+                )
+        else:
+            act_reason = _ACT_REASONS.get(act, "ช่วยพัฒนาโครงสร้างรูพรุนสำหรับดักจับ CO2")
+            if n_either:
+                n_text = "จะเติมไนโตรเจนหรือไม่ก็ได้ (ค่าทำนายต่างกันไม่เกิน 0.05 mmol/g)"
+                n_doped_text = "เลือกได้"
+            elif cand["n_doped"]:
+                n_text = "ร่วมกับการเติมไนโตรเจนเพื่อเพิ่มจุดจับ CO2 เชิงเคมี"
+                n_doped_text = "เติม"
+            else:
+                n_text = "เน้นโครงสร้างรูพรุนไมโครพอร์บริสุทธิ์โดยไม่เติมไนโตรเจน"
+                n_doped_text = "ไม่เติม"
+
+            confidence = (
+                "ช่วงกว้าง ควรระวัง"
+                if ci_half_width > 2.98
+                else tier_labels.get(pred["status_tier"], "แนวโน้มเบื้องต้น")
+            )
+            reason = f"{act_reason} ที่อุณหภูมิ {cand['act_temp']} °C (ไม่เกินเพดาน {max_temp} °C) {n_text}"
+            if len(merged_acts) > 1:
+                reason += (
+                    f" — เลือกใช้ {' หรือ '.join(merged_acts)} ตัวใดตัวหนึ่ง (ไม่ต้องผสมกัน) "
+                    "โมเดลทำนายได้ค่าเท่ากันเพราะข้อมูลฝึกของสารเหล่านี้มีน้อย"
+                )
         rows.append(
             {
                 "rank": idx,

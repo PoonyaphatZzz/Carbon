@@ -71,6 +71,19 @@ _BIOMASS_TO_MODEL: dict[str, str] = {
     "อื่น ๆ": "อื่น ๆ",
     "เปลือกผลไม้": "เปลือกผลไม้",
     "เปลือกแข็ง/เมล็ด": "เปลือกแข็ง/เมล็ด",
+    "Hard Shell / Seed": "เปลือกแข็ง/เมล็ด",
+    "Fruit Peel": "เปลือกผลไม้",
+    "Straw–Husk–Bagasse": "ฟาง-แกลบ-ชานอ้อย",
+    "Other Biomass": "อื่น ๆ",
+    "Algae": "สาหร่าย",
+}
+
+_BIOMASS_GROUP_EN: dict[str, str] = {
+    "เปลือกแข็ง/เมล็ด": "Hard Shell / Seed",
+    "เปลือกผลไม้": "Fruit Peel",
+    "ฟาง-แกลบ-ชานอ้อย": "Straw–Husk–Bagasse",
+    "อื่น ๆ": "Other Biomass",
+    "สาหร่าย": "Algae",
 }
 
 _ACTIVATOR_TO_MODEL: dict[str, tuple[str, str]] = {
@@ -80,10 +93,17 @@ _ACTIVATOR_TO_MODEL: dict[str, tuple[str, str]] = {
     "H3PO4": ("H3PO4", "Chemical"),
     "NaOH": ("NaOH", "Chemical"),
     "CO2 (กายภาพ)": ("CO2", "Physical"),
+    "CO2 (Physical)": ("CO2", "Physical"),
     "CO2": ("CO2", "Physical"),
     "Steam": ("Steam", "Physical"),
     "Steam (กายภาพ)": ("Steam", "Physical"),
+    "Steam (Physical)": ("Steam", "Physical"),
     "Other": ("Other", "Chemical"),
+}
+
+_ACTIVATOR_DISPLAY_EN: dict[str, str] = {
+    "CO2 (กายภาพ)": "CO2 (Physical)",
+    "Steam (กายภาพ)": "Steam (Physical)",
 }
 
 _STATUS_LABELS: dict[str, str] = {
@@ -91,6 +111,13 @@ _STATUS_LABELS: dict[str, str] = {
     "medium": "ควรระวัง (ข้อมูลใกล้ขอบเขตหรือตัวอย่างฝึกจำกัด)",
     "low": "ใช้ดูแนวโน้มเบื้องต้น (ยังไม่มีผลแล็บ BET / รูพรุน)",
     "ood": "นอกขอบเขตข้อมูลฝึก (ควรระวังค่าทำนาย)",
+}
+
+_STATUS_LABELS_EN: dict[str, str] = {
+    "high": "High Reliability (Within training range with lab measurements)",
+    "medium": "Caution (Near range boundary or limited training samples)",
+    "low": "Preliminary Trend Estimate (No BET / porosity lab data)",
+    "ood": "Out of Training Range (Interpret prediction with caution)",
 }
 
 _FEATURE_THAI_NAMES: dict[str, str] = {
@@ -111,6 +138,27 @@ _FEATURE_THAI_NAMES: dict[str, str] = {
     "raw_O": "ปริมาณออกซิเจนตั้งต้น (raw_O)",
     "char_N": "ปริมาณไนโตรเจนในถ่าน (char_N)",
     "char_O": "ปริมาณออกซิเจนในถ่าน (char_O)",
+}
+
+_FEATURE_EN_NAMES: dict[str, str] = {
+    "activating_agent": "Activating Agent",
+    "act_temp": "Activation Temperature",
+    "agent_ratio": "Impregnation Ratio (Agent : Biomass)",
+    "biomass_group": "Biomass Group",
+    "n_doping": "Nitrogen Doping (N-doping)",
+    "measure_temp": "Adsorption Temperature",
+    "measure_pressure": "Adsorption Pressure",
+    "act_time": "Activation Time",
+    "carb_temp": "Carbonization Temperature",
+    "S_BET": "BET Surface Area (S_BET)",
+    "V_total": "Total Pore Volume (V_total)",
+    "V_micro": "Micropore Volume (V_micro)",
+    "Vmicro_frac": "Micropore Fraction (V_micro / V_total)",
+    "raw_C": "Raw Biomass Carbon (raw_C)",
+    "raw_N": "Raw Biomass Nitrogen (raw_N)",
+    "raw_O": "Raw Biomass Oxygen (raw_O)",
+    "char_N": "Biochar Nitrogen (char_N)",
+    "char_O": "Biochar Oxygen (char_O)",
 }
 
 
@@ -365,7 +413,7 @@ def _normalize_inputs(inputs: dict[str, Any], level: int) -> tuple[pd.DataFrame,
 
     raw_ndoped = inputs.get("n_doping", inputs.get("n_doped", False))
     if isinstance(raw_ndoped, str):
-        is_ndoped = raw_ndoped.strip() in ("มี", "true", "True", "1", "yes", "Yes")
+        is_ndoped = raw_ndoped.strip() in ("มี", "true", "True", "1", "yes", "Yes", "N-doped")
     else:
         is_ndoped = bool(raw_ndoped)
     model_ndoped = "มี" if is_ndoped else "ไม่มี"
@@ -450,7 +498,10 @@ def _assess_domain(
     df_row: pd.DataFrame,
     art: dict[str, Any],
     raw_activator: str,
+    lang: str = "th",
 ) -> tuple[str, list[str], float]:
+    is_en = str(lang).strip().lower() == "en"
+    feat_names = _FEATURE_EN_NAMES if is_en else _FEATURE_THAI_NAMES
     bounds: dict[str, dict[str, float]] = art["range_bounds"]
     kept_cols: list[str] = art["kept_num_cols"]
     level = int(art.get("level", 1))
@@ -473,10 +524,12 @@ def _assess_domain(
         z_sq += z * z
         count += 1
 
-        thai_name = _FEATURE_THAI_NAMES.get(col, col)
+        feat = feat_names.get(col, col)
         if val < lo or val > hi:
             ood_reasons.append(
-                f"{thai_name} ({val:g}) อยู่นอกช่วงข้อมูลฝึก ({lo:g}–{hi:g})"
+                f"{feat} ({val:g}) is outside the training data range ({lo:g}–{hi:g})"
+                if is_en
+                else f"{feat} ({val:g}) อยู่นอกช่วงข้อมูลฝึก ({lo:g}–{hi:g})"
             )
         elif col not in ("measure_temp", "measure_pressure") and not (
             col == "agent_ratio"
@@ -486,31 +539,55 @@ def _assess_domain(
             (val - lo) < 0.03 * span or (hi - val) < 0.03 * span
         ):
             med_reasons.append(
-                f"{thai_name} ({val:g}) อยู่ใกล้ขอบเขตของชุดข้อมูลฝึก ({lo:g}–{hi:g})"
+                f"{feat} ({val:g}) is near the training data boundary ({lo:g}–{hi:g})"
+                if is_en
+                else f"{feat} ({val:g}) อยู่ใกล้ขอบเขตของชุดข้อมูลฝึก ({lo:g}–{hi:g})"
             )
 
     carb_t = float(df_row.iloc[0]["carb_temp"])
     act_t = float(df_row.iloc[0]["act_temp"])
     if not math.isnan(carb_t) and not math.isnan(act_t) and carb_t >= act_t:
-        ood_reasons.append("อุณหภูมิคาร์บอไนซ์สูงกว่าหรือเท่ากับอุณหภูมิกระตุ้น ซึ่งเป็นสภาวะที่ผิดปกติในการสังเคราะห์")
+        ood_reasons.append(
+            "Carbonization temperature is >= activation temperature, an atypical synthesis condition"
+            if is_en
+            else "อุณหภูมิคาร์บอไนซ์สูงกว่าหรือเท่ากับอุณหภูมิกระตุ้น ซึ่งเป็นสภาวะที่ผิดปกติในการสังเคราะห์"
+        )
 
     if level == 2:
         s_bet = float(df_row.iloc[0]["S_BET"])
         if not math.isnan(s_bet) and s_bet < 150:
-            ood_reasons.append("พื้นที่ผิว S_BET ต่ำกว่า 150 m²/g (ข้อมูลฝึกมีน้อย ความคลาดเคลื่อนสูง)")
+            ood_reasons.append(
+                "BET surface area (S_BET) is below 150 m²/g (sparse training data; higher uncertainty)"
+                if is_en
+                else "พื้นที่ผิว S_BET ต่ำกว่า 150 m²/g (ข้อมูลฝึกมีน้อย ความคลาดเคลื่อนสูง)"
+            )
 
     if raw_activator in ("K2CO3", "H3PO4", "NaOH", "Steam"):
-        med_reasons.append(f"สารกระตุ้น {raw_activator} มีจำนวนตัวอย่างในชุดข้อมูลฝึกจำกัด (< 15 แถว)")
+        act_label = _ACTIVATOR_DISPLAY_EN.get(raw_activator, raw_activator) if is_en else raw_activator
+        med_reasons.append(
+            f"Activating agent {act_label} has limited training samples (< 15 records)"
+            if is_en
+            else f"สารกระตุ้น {act_label} มีจำนวนตัวอย่างในชุดข้อมูลฝึกจำกัด (< 15 แถว)"
+        )
 
     dist = round(math.sqrt(z_sq / max(count, 1)) * 1.4, 2)
     if ood_reasons:
         return "ood", ood_reasons, max(dist, 3.6)
     if level == 1:
-        l1_reasons = ["เหมาะสำหรับคัดกรองสภาวะก่อนทดลองจริง หากต้องการผลแม่นยำขึ้นให้กรอกค่า S_BET หรือปริมาตรรูพรุน"] + med_reasons
+        l1_note = (
+            "Suitable for initial screening only; enter BET surface area (S_BET) or pore volume for higher accuracy"
+            if is_en
+            else "เหมาะสำหรับคัดกรองสภาวะก่อนทดลองจริง หากต้องการผลแม่นยำขึ้นให้กรอกค่า S_BET หรือปริมาตรรูพรุน"
+        )
+        l1_reasons = [l1_note] + med_reasons
         return "low", l1_reasons, min(dist, 2.35)
     if med_reasons or dist >= 2.45:
         if not med_reasons:
-            med_reasons.append("สภาวะการสังเคราะห์รวมอยู่ใกล้ขอบการกระจายตัวของชุดข้อมูลฝึก")
+            med_reasons.append(
+                "Combined synthesis conditions lie near the boundary of the training data distribution"
+                if is_en
+                else "สภาวะการสังเคราะห์รวมอยู่ใกล้ขอบการกระจายตัวของชุดข้อมูลฝึก"
+            )
         return "medium", med_reasons, min(max(dist, 2.45), 3.55)
     return "high", [], min(dist, 2.35)
 
@@ -520,8 +597,11 @@ def _compute_local_contributions(
     art: dict[str, Any],
     pred: float,
     meta: dict[str, Any],
+    lang: str = "th",
 ) -> tuple[float, list[dict[str, Any]]]:
     """Compute local sensitivity/perturbation contributions relative to training medians."""
+    is_en = str(lang).strip().lower() == "en"
+    feat_names = _FEATURE_EN_NAMES if is_en else _FEATURE_THAI_NAMES
     pipe = art["pipeline"]
     prep = pipe.named_steps["prep"]
     imp = prep.named_transformers_["num"].named_steps["imputer"]
@@ -537,15 +617,28 @@ def _compute_local_contributions(
 
     base_pred = float(_predict_df(art, baseline)[0])
 
+    act_val_str = _ACTIVATOR_DISPLAY_EN.get(meta["raw_activator"], meta["raw_activator"]) if is_en else meta["raw_activator"]
+    biomass_val_str = (
+        _BIOMASS_GROUP_EN.get(str(df_row.iloc[0]["biomass_group"]), "Other Biomass")
+        if is_en
+        else meta["raw_biomass"].split(" ")[0]
+    )
+    ndop_val_str = (
+        ("N-doped" if meta["is_ndoped"] else "Un-doped")
+        if is_en
+        else ("เติมไนโตรเจน" if meta["is_ndoped"] else "ไม่เติมไนโตรเจน")
+    )
+    time_unit = "h" if is_en else "ชม."
+
     # Measure marginal effect of changing each feature from baseline -> user input
     cols_to_explain: list[tuple[str, str]] = [
-        ("activating_agent", meta["raw_activator"]),
+        ("activating_agent", act_val_str),
         ("act_temp", f"{df_row.iloc[0]['act_temp']:.0f} °C"),
         ("agent_ratio", f"{df_row.iloc[0]['agent_ratio']:.1f} : 1"),
-        ("biomass_group", meta["raw_biomass"].split(" ")[0]),
-        ("n_doping", "เติมไนโตรเจน" if meta["is_ndoped"] else "ไม่เติมไนโตรเจน"),
+        ("biomass_group", biomass_val_str),
+        ("n_doping", ndop_val_str),
         ("measure_temp", f"{df_row.iloc[0]['measure_temp']:.0f} °C"),
-        ("act_time", f"{df_row.iloc[0]['act_time']:.1f} ชม."),
+        ("act_time", f"{df_row.iloc[0]['act_time']:.1f} {time_unit}"),
     ]
     if meta["level"] == 2:
         for c, unit in [
@@ -577,14 +670,17 @@ def _compute_local_contributions(
         imp_val = round(eff, 2)
         if abs(imp_val) == 0:
             continue
-        thai_feat = _FEATURE_THAI_NAMES.get(col, col)
-        direction = "เพิ่มค่าทำนาย" if imp_val > 0 else "ลดค่าทำนาย"
+        feat = feat_names.get(col, col)
+        if is_en:
+            direction = "increases prediction" if imp_val > 0 else "decreases prediction"
+        else:
+            direction = "เพิ่มค่าทำนาย" if imp_val > 0 else "ลดค่าทำนาย"
         contributions.append(
             {
-                "feature": thai_feat,
+                "feature": feat,
                 "value_str": val_str,
                 "impact": imp_val,
-                "sentence": f"{thai_feat} ({val_str}) {direction} ({imp_val:+.2f} mmol/g)",
+                "sentence": f"{feat} ({val_str}) {direction} ({imp_val:+.2f} mmol/g)",
             }
         )
 
@@ -608,8 +704,10 @@ def _predict_sigma(art: dict[str, Any], df: pd.DataFrame) -> np.ndarray:
     return np.array([t.predict(X_trans) for t in model.estimators_]).std(0) + eps
 
 
-def predict_uptake(inputs: dict[str, Any], level: int | None = None) -> dict[str, Any]:
+def predict_uptake(inputs: dict[str, Any], level: int | None = None, lang: str = "th") -> dict[str, Any]:
     """Run real trained v2 Level 1 (RF) or Level 2 (RF) prediction with Method D adaptive CI80."""
+    is_en = str(lang).strip().lower() == "en"
+    norm_lang = "en" if is_en else "th"
     resolved_level = _resolve_level(inputs, level)
     art = _load_artifact(resolved_level)
     df_row, meta = _normalize_inputs(inputs, resolved_level)
@@ -625,15 +723,16 @@ def predict_uptake(inputs: dict[str, Any], level: int | None = None) -> dict[str
     ci_low = round(max(0.0, uptake - half_width), 2)
     ci_high = round(uptake + half_width, 2)
 
-    conf_level, ood_reasons, mdist = _assess_domain(df_row, art, meta["raw_activator"])
-    base_value, shap_contributions = _compute_local_contributions(df_row, art, uptake, meta)
+    conf_level, ood_reasons, mdist = _assess_domain(df_row, art, meta["raw_activator"], lang=norm_lang)
+    base_value, shap_contributions = _compute_local_contributions(df_row, art, uptake, meta, lang=norm_lang)
+    status_labels = _STATUS_LABELS_EN if is_en else _STATUS_LABELS
 
     return {
         "uptake_mmol_g": uptake,
         "ci80_low": ci_low,
         "ci80_high": ci_high,
         "confidence_level": conf_level,
-        "status_label": _STATUS_LABELS[conf_level],
+        "status_label": status_labels[conf_level],
         "ood_reasons": ood_reasons,
         "mahalanobis_dist": mdist,
         "base_value": base_value,

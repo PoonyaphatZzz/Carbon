@@ -1,9 +1,10 @@
-"""Pure-Python Thai PDF report generator using fpdf2 + uharfbuzz."""
+"""Pure-Python bilingual (Thai/English) PDF report generator using fpdf2 + uharfbuzz."""
 
 from __future__ import annotations
 
 from datetime import datetime
 from pathlib import Path
+import re
 from typing import Any
 
 from fpdf import FPDF
@@ -46,19 +47,313 @@ _STATUS_COLORS: dict[str, dict[str, tuple[int, int, int]]] = {
     },
 }
 
+_THAI_CHAR_RE = re.compile(r"[\u0e00-\u0e7f]")
+
+_CROP_EN_MAP: dict[str, str] = {
+    "กะลามะพร้าว": "Coconut Shell",
+    "เปลือกผลไม้ (ส้มโอ ทุเรียน กล้วย)": "Fruit Peel (Pomelo, Durian, Banana)",
+    "เปลือกส้มโอและผลไม้": "Fruit Peel",
+    "เปลือกส้มโอ/ผลไม้ (เปลือกผลไม้)": "Fruit Peel",
+    "ชานอ้อย": "Sugarcane Bagasse",
+    "แกลบและฟางข้าว": "Rice Husk & Straw",
+    "ซังข้าวโพด": "Corncob",
+    "ไม้ไผ่และเศษไม้": "Bamboo & Wood Waste",
+    "เปลือกแข็ง/เมล็ด": "Hard Shell / Seed",
+    "เปลือกผลไม้": "Fruit Peel",
+    "ฟาง-แกลบ-ชานอ้อย": "Straw–Husk–Bagasse",
+    "อื่น ๆ": "Other Biomass",
+    "ไม้/อื่นๆ": "Wood / Other Biomass",
+    "สาหร่าย": "Algae",
+}
+
+_ACTIVATOR_EN_MAP: dict[str, str] = {
+    "CO2 (กายภาพ)": "CO2 (Physical)",
+    "CO2 (ไอน้ำ/ก๊าซ)": "CO2 (Gas/Steam)",
+    "Steam (กายภาพ)": "Steam (Physical)",
+}
+
+_STATUS_LABELS_EN: dict[str, str] = {
+    "high": "High Reliability (Within training range with lab measurements)",
+    "medium": "Caution (Near range boundary or limited training samples)",
+    "low": "Preliminary Trend Estimate (No BET / porosity lab data)",
+    "ood": "Out of Training Range (Interpret prediction with caution)",
+}
+
+_CONFIDENCE_EN_MAP: dict[str, str] = {
+    "ความเชื่อมั่นสูง": "High Reliability",
+    "ควรระวัง (ตัวอย่างจำกัด)": "Caution (Limited Samples)",
+    "แนวโน้มเบื้องต้น": "Preliminary Trend",
+    "ช่วงกว้าง ควรระวัง": "Wide Interval — Caution",
+    "นอกขอบเขตข้อมูล": "Out of Training Range",
+}
+
+_THAI_TO_EN_PHRASES: tuple[tuple[str, str], ...] = (
+    (
+        "อุณหภูมิคาร์บอไนซ์สูงกว่าหรือเท่ากับอุณหภูมิกระตุ้น ซึ่งเป็นสภาวะที่ผิดปกติในการสังเคราะห์",
+        "Carbonization temperature is >= activation temperature, an atypical synthesis condition",
+    ),
+    (
+        "พื้นที่ผิว S_BET ต่ำกว่า 150 m²/g (ข้อมูลฝึกมีน้อย ความคลาดเคลื่อนสูง)",
+        "BET surface area (S_BET) is below 150 m²/g (sparse training data; higher uncertainty)",
+    ),
+    (
+        "เหมาะสำหรับคัดกรองสภาวะก่อนทดลองจริง หากต้องการผลแม่นยำขึ้นให้กรอกค่า S_BET หรือปริมาตรรูพรุน",
+        "Suitable for initial screening only; enter BET surface area (S_BET) or pore volume for higher accuracy",
+    ),
+    (
+        "สภาวะการสังเคราะห์รวมอยู่ใกล้ขอบการกระจายตัวของชุดข้อมูลฝึก",
+        "Combined synthesis conditions lie near the boundary of the training data distribution",
+    ),
+    ("เพื่อให้ผลรวมตรงกับค่าทำนาย", "so contributions match the predicted uptake"),
+    ("อยู่นอกช่วงข้อมูลฝึก", "is outside the training data range"),
+    ("อยู่ใกล้ขอบเขตของชุดข้อมูลฝึก", "is near the training data boundary"),
+    ("ตัวแปรอื่นรวม", "Other Factors (Net Residual)"),
+    ("การเติมสารไนโตรเจน (N-doping)", "Nitrogen Doping (N-doping)"),
+    ("อัตราส่วนสารกระตุ้นต่อชีวมวล", "Impregnation Ratio (Agent : Biomass)"),
+    ("อุณหภูมิขณะวัดการดูดซับ", "Adsorption Temperature"),
+    ("ความดันขณะวัดการดูดซับ", "Adsorption Pressure"),
+    ("กลุ่มวัตถุดิบชีวมวล", "Biomass Group"),
+    ("ชนิดสารกระตุ้น", "Activating Agent"),
+    ("อุณหภูมิคาร์บอไนซ์", "Carbonization Temperature"),
+    ("อุณหภูมิกระตุ้น", "Activation Temperature"),
+    ("เวลากระตุ้น", "Activation Time"),
+    ("พื้นที่ผิวจำเพาะ (S_BET)", "BET Surface Area (S_BET)"),
+    ("ปริมาตรรูพรุนรวม (V_total)", "Total Pore Volume (V_total)"),
+    ("ปริมาตรไมโครพอร์ (V_micro)", "Micropore Volume (V_micro)"),
+    ("ปริมาณคาร์บอนตั้งต้น (raw_C)", "Raw Biomass Carbon (raw_C)"),
+    ("ปริมาณไนโตรเจนตั้งต้น (raw_N)", "Raw Biomass Nitrogen (raw_N)"),
+    ("ปริมาณออกซิเจนตั้งต้น (raw_O)", "Raw Biomass Oxygen (raw_O)"),
+    ("ปริมาณไนโตรเจนในถ่าน (char_N)", "Biochar Nitrogen (char_N)"),
+    ("ปริมาณออกซิเจนในถ่าน (char_O)", "Biochar Oxygen (char_O)"),
+    ("เพิ่มค่าทำนาย", "increases prediction"),
+    ("ลดค่าทำนาย", "decreases prediction"),
+    ("ไม่เติมไนโตรเจน", "Un-doped"),
+    ("เติมไนโตรเจน", "N-doped"),
+    (" ชม.", " h"),
+)
+
+_ACT_REASONS_TH_TO_EN: tuple[tuple[str, str], ...] = (
+    (
+        "ช่วยกัดกร่อนผนังคาร์บอนให้เกิดรูพรุนขนาดเล็กกว่า 0.7 nm ได้ดีเยี่ยม",
+        "KOH chemical etching generates abundant ultramicropores (< 0.7 nm) favorable for CO2 capture.",
+    ),
+    (
+        "ด่างแก่ที่ช่วยกัดกร่อนสร้างรูพรุนขนาดเล็กได้ดีและมีต้นทุนต่ำกว่า KOH",
+        "NaOH provides strong alkaline etching for micropore development at lower reagent cost than KOH.",
+    ),
+    (
+        "เปิดรูพรุนไมโครพอร์ได้ดีโดยกัดกร่อนเตาน้อยกว่าด่างแก่",
+        "K2CO3 develops microporosity with milder reactor corrosion than strong hydroxide alkalis.",
+    ),
+    (
+        "ช่วยดึงน้ำและสร้างรูพรุนได้ดีในช่วงอุณหภูมิต่ำถึงปานกลาง",
+        "ZnCl2 promotes dehydration and cross-linking to form pores at low-to-moderate activation temperatures.",
+    ),
+    (
+        "เกิดพันธะฟอสเฟตช่วยคงผลผลิตถ่านที่อุณหภูมิปานกลางและล้างออกง่าย",
+        "H3PO4 forms phosphate linkages that preserve carbon yield at moderate temperatures and wash out easily.",
+    ),
+    (
+        "กระตุ้นทางกายภาพด้วยแก๊ส CO2 โดยไม่ใช้สารเคมีกัดกร่อนและไม่เกิดน้ำเสียด่าง",
+        "Physical activation with CO2 gas develops porosity without corrosive chemical reagents or alkaline wastewater.",
+    ),
+    (
+        "กระตุ้นทางกายภาพด้วยไอน้ำ ช่วยเปิดรูพรุนโดยไม่ใช้สารเคมีกัดกร่อนและไม่เกิดน้ำเสียด่าง",
+        "Physical activation with steam opens micropores without corrosive chemical reagents or alkaline wastewater.",
+    ),
+    (
+        "ช่วยพัฒนาโครงสร้างรูพรุนสำหรับดักจับ CO2",
+        "Develops porous carbon structure suitable for CO2 adsorption.",
+    ),
+)
+
+
+def _norm_lang(lang: str | None) -> str:
+    return "en" if str(lang or "th").strip().lower() == "en" else "th"
+
+
+def _contains_thai(text: str) -> bool:
+    return bool(_THAI_CHAR_RE.search(text))
+
 
 def _is_gas_activator(activator: str) -> bool:
-    return activator in ("CO2", "Steam") or str(activator).startswith("CO2")
+    return activator in ("CO2", "Steam") or str(activator).startswith("CO2") or str(activator).startswith("Steam")
+
+
+def _lookup_crop_en_from_ui_data(crop_name: str) -> str | None:
+    try:
+        from web import ui_data as _ui_data  # type: ignore
+    except ImportError:
+        try:
+            import ui_data as _ui_data  # type: ignore
+        except ImportError:
+            return None
+    for item in getattr(_ui_data, "FARMER_CROPS", ()):
+        if item.get("name") == crop_name and item.get("name_en"):
+            return str(item["name_en"])
+    return None
+
+
+def _localize_crop_name(crop_name: str, lang: str) -> str:
+    raw = str(crop_name or "").strip()
+    if _norm_lang(lang) != "en" or not raw:
+        return raw
+
+    ui_en = _lookup_crop_en_from_ui_data(raw)
+    if ui_en:
+        return ui_en
+    if raw in _CROP_EN_MAP:
+        return _CROP_EN_MAP[raw]
+
+    for th_key in sorted(_CROP_EN_MAP, key=len, reverse=True):
+        if th_key in raw:
+            return _CROP_EN_MAP[th_key]
+
+    return "Agricultural Biomass" if _contains_thai(raw) else raw
+
+
+def _localize_activator(activator: str, lang: str) -> str:
+    raw = str(activator or "").strip()
+    if _norm_lang(lang) != "en" or not raw:
+        return raw
+    if raw in _ACTIVATOR_EN_MAP:
+        return _ACTIVATOR_EN_MAP[raw]
+    out = raw.replace(" หรือ ", " or ")
+    if _contains_thai(out):
+        for th_key, en_val in _ACTIVATOR_EN_MAP.items():
+            out = out.replace(th_key, en_val)
+    return out
+
+
+def _replace_thai_phrases_en(text: str) -> str:
+    out = text
+    for th_crop in sorted(_CROP_EN_MAP, key=len, reverse=True):
+        if th_crop in out:
+            out = out.replace(th_crop, _CROP_EN_MAP[th_crop])
+    for th_phrase, en_phrase in _THAI_TO_EN_PHRASES:
+        if th_phrase in out:
+            out = out.replace(th_phrase, en_phrase)
+    return out
+
+
+def _localize_ood_reason(reason: str, lang: str) -> str:
+    text = str(reason or "").strip()
+    if _norm_lang(lang) != "en" or not _contains_thai(text):
+        return text
+
+    m_limited = re.match(
+        r"^สารกระตุ้น\s+(.+?)\s+มีจำนวนตัวอย่างในชุดข้อมูลฝึกจำกัด\s*\(<\s*15\s*แถว\)$",
+        text,
+    )
+    if m_limited:
+        act = _localize_activator(m_limited.group(1), "en")
+        return f"Activating agent {act} has limited training samples (< 15 records)"
+
+    translated = _replace_thai_phrases_en(text)
+    translated = re.sub(r"\s{2,}", " ", translated).strip()
+    if _contains_thai(translated):
+        return "Synthesis parameters require caution relative to training data distribution."
+    return translated
+
+
+def _localize_status_label(status_label: str, tier: str, lang: str) -> str:
+    label = str(status_label or "").strip()
+    if _norm_lang(lang) != "en":
+        return label
+    if label and not _contains_thai(label):
+        return label
+    return _STATUS_LABELS_EN.get(tier, _STATUS_LABELS_EN["low"])
+
+
+def _localize_shap_text(text: str, lang: str) -> str:
+    val = str(text or "").strip()
+    if _norm_lang(lang) != "en" or not _contains_thai(val):
+        return val
+    out = _replace_thai_phrases_en(val)
+    out = out.replace("Other Factors (Net Residual) increases prediction", "Other factors increase prediction")
+    out = out.replace("Other Factors (Net Residual) decreases prediction", "Other factors decrease prediction")
+    return re.sub(r"\s{2,}", " ", out).strip()
+
+
+def _localize_ratio_str(ratio_str: str, activator: str, ratio_val: Any, lang: str) -> str:
+    raw = str(ratio_str or "").strip()
+    if _norm_lang(lang) != "en":
+        return raw
+    if raw and not _contains_thai(raw):
+        return raw
+    if _is_gas_activator(activator) or "ไม่ใช้สารเคมี" in raw:
+        return "Gas (0.0)"
+    try:
+        return f"{float(ratio_val):.1f} : 1"
+    except (TypeError, ValueError):
+        return "—"
+
+
+def _localize_n_table_text(row: dict[str, Any], lang: str) -> str:
+    raw_txt = str(row.get("n_doped_text") or "").strip()
+    if _norm_lang(lang) != "en":
+        return raw_txt or ("เติม" if row.get("n_doped") else "ไม่เติม")
+    if raw_txt and not _contains_thai(raw_txt):
+        return raw_txt
+    th_map = {"เลือกได้": "Optional", "เติม": "N-doped", "ไม่เติม": "Un-doped"}
+    if raw_txt in th_map:
+        return th_map[raw_txt]
+    if row.get("n_either"):
+        return "Optional"
+    return "N-doped" if row.get("n_doped") else "Un-doped"
+
+
+def _localize_confidence(conf: str, lang: str) -> str:
+    text = str(conf or "").strip()
+    if _norm_lang(lang) != "en":
+        return text
+    if text and not _contains_thai(text):
+        return text
+    if text.startswith("แนวโน้มเบื้องต้น"):
+        return "Preliminary Trend"
+    return _CONFIDENCE_EN_MAP.get(text, "Preliminary Trend")
+
+
+def _localize_recommend_reason(reason: str, row: dict[str, Any], max_temp: int, lang: str) -> str:
+    text = str(reason or "").strip()
+    if _norm_lang(lang) != "en" or not _contains_thai(text):
+        return text
+
+    act_temp = row.get("act_temp", "")
+    core = "Develops porous carbon structure suitable for CO2 adsorption."
+    for th_core, en_core in _ACT_REASONS_TH_TO_EN:
+        if th_core in text:
+            core = en_core
+            break
+
+    if row.get("n_either"):
+        n_note = "N-doping is optional (predicted difference <= 0.05 mmol/g)."
+    elif row.get("n_doped"):
+        n_note = "Combined with nitrogen doping to introduce basic surface sites for chemical CO2 affinity."
+    else:
+        n_note = "Focuses on pure micropore development without nitrogen doping."
+
+    merged = row.get("merged_activators") or []
+    merge_note = ""
+    if len(merged) > 1:
+        merged_en = " or ".join(_localize_activator(str(a), "en") for a in merged)
+        merge_note = (
+            f" Use either {merged_en} individually (not as a mixture); "
+            "limited training samples cause identical model predictions."
+        )
+
+    return f"{core} Activated at {act_temp} °C (within {max_temp} °C furnace limit). {n_note}{merge_note}"
 
 
 class _CarbonPDF(FPDF):
-    """A4 PDF document configured with bundled Thai Sarabun font and HarfBuzz shaping."""
+    """A4 PDF document configured with bundled Sarabun font and HarfBuzz shaping."""
 
-    def __init__(self) -> None:
+    def __init__(self, lang: str = "th") -> None:
         super().__init__(orientation="P", unit="mm", format="A4")
+        self.lang = _norm_lang(lang)
         if not _FONT_REGULAR.exists() or not _FONT_BOLD.exists():
             raise FileNotFoundError(
-                f"Bundled Thai font files not found in {_FONT_DIR}"
+                f"Bundled font files not found in {_FONT_DIR}"
             )
         self.add_font(_FONT_FAMILY, "", str(_FONT_REGULAR))
         self.add_font(_FONT_FAMILY, "B", str(_FONT_BOLD))
@@ -73,10 +368,15 @@ class _CarbonPDF(FPDF):
         self.set_y(-11)
         self.set_font(_FONT_FAMILY, "", 8)
         self.set_text_color(*_C_MUTED)
+        footer_text = (
+            f"Page {self.page_no()} / {{nb}}"
+            if self.lang == "en"
+            else f"หน้า {self.page_no()} / {{nb}}"
+        )
         self.cell(
             0,
             5,
-            f"หน้า {self.page_no()} / {{nb}}",
+            footer_text,
             align="R",
         )
 
@@ -121,22 +421,40 @@ def _draw_header(pdf: _CarbonPDF, title: str, subtitle: str) -> None:
     pdf.set_text_color(*_C_TEXT)
 
 
-def build_predict_pdf(inputs: dict[str, Any], res: dict[str, Any]) -> bytes:
-    """Build a Thai PDF summary report for a single CO2 adsorption prediction."""
-    pdf = _CarbonPDF()
+def build_predict_pdf(
+    inputs: dict[str, Any],
+    res: dict[str, Any],
+    lang: str = "th",
+) -> bytes:
+    """Build a Thai or English PDF summary report for a single CO2 adsorption prediction."""
+    norm_lang = _norm_lang(lang)
+    is_en = norm_lang == "en"
+    pdf = _CarbonPDF(lang=norm_lang)
     timestamp_str = datetime.now().strftime("%Y-%m-%d %H:%M")
-    model_level = res.get("model_level", 1)
-    model_name = res.get("model_name", "RF")
+    model_level = int(res.get("model_level", 1) or 1)
+    model_name = str(res.get("model_name", "RF"))
 
-    _draw_header(
-        pdf,
-        "ใบสรุปผลการคัดกรองความสามารถในการดูดซับ CO2 ของถ่านกัมมันต์",
-        (
-            f"ระบบคัดกรองถ่านกัมมันต์จากชีวมวลเกษตร | "
-            f"โมเดล Level {model_level} ({model_name}) | "
-            f"วันที่บันทึก: {timestamp_str} น."
-        ),
-    )
+    if is_en:
+        mode_desc = f"With Lab Data ({model_name})" if model_level == 2 else f"Synthesis-Only ({model_name})"
+        _draw_header(
+            pdf,
+            "CO2 Adsorption Screening Summary for Biomass-Derived Activated Carbon",
+            (
+                f"Agricultural Biomass Activated Carbon Screening System | "
+                f"{mode_desc} | Generated: {timestamp_str}"
+            ),
+        )
+    else:
+        mode_desc = f"รวมผลแล็บ ({model_name})" if model_level == 2 else f"สภาวะการผลิตล้วน ({model_name})"
+        _draw_header(
+            pdf,
+            "ใบสรุปผลการคัดกรองความสามารถในการดูดซับ CO2 ของถ่านกัมมันต์",
+            (
+                f"ระบบคัดกรองถ่านกัมมันต์จากชีวมวลเกษตร | "
+                f"โมเดล{mode_desc} | "
+                f"วันที่บันทึก: {timestamp_str} น."
+            ),
+        )
 
     # Two side-by-side KPI boxes
     usable_w = pdf.w - pdf.l_margin - pdf.r_margin
@@ -161,7 +479,11 @@ def build_predict_pdf(inputs: dict[str, Any], res: dict[str, Any]) -> bytes:
     pdf.set_xy(left_x + 3.5, top_y + 2.5)
     pdf.set_font(_FONT_FAMILY, "", 8.8)
     pdf.set_text_color(*_C_MUTED)
-    pdf.cell(box_w - 7, 4.5, f"ค่าทำนายการดูดซับ CO2 (1 bar, {meas_temp} °C)")
+    pdf.cell(
+        box_w - 7,
+        4.5,
+        f"Predicted CO2 Uptake (1 bar, {meas_temp} °C)" if is_en else f"ค่าทำนายการดูดซับ CO2 (1 bar, {meas_temp} °C)",
+    )
     pdf.set_xy(left_x + 3.5, top_y + 8.0)
     pdf.set_font(_FONT_FAMILY, "B", 16)
     pdf.set_text_color(*_C_PRIMARY)
@@ -169,7 +491,15 @@ def build_predict_pdf(inputs: dict[str, Any], res: dict[str, Any]) -> bytes:
     pdf.set_xy(left_x + 3.5, top_y + 16.5)
     pdf.set_font(_FONT_FAMILY, "", 8.8)
     pdf.set_text_color(*_C_TEXT)
-    pdf.cell(box_w - 7, 4.5, f"เทียบเท่า {uptake_mg:.1f} mg CO2 / g ถ่านกัมมันต์")
+    pdf.cell(
+        box_w - 7,
+        4.5,
+        (
+            f"Equivalent to {uptake_mg:.1f} mg CO2 / g activated carbon"
+            if is_en
+            else f"เทียบเท่า {uptake_mg:.1f} mg CO2 / g ถ่านกัมมันต์"
+        ),
+    )
 
     # Right box: 80% Prediction Interval
     pdf.set_fill_color(*_C_WHITE)
@@ -178,7 +508,11 @@ def build_predict_pdf(inputs: dict[str, Any], res: dict[str, Any]) -> bytes:
     pdf.set_xy(right_x + 3.5, top_y + 2.5)
     pdf.set_font(_FONT_FAMILY, "", 8.8)
     pdf.set_text_color(*_C_MUTED)
-    pdf.cell(box_w - 7, 4.5, "ช่วงทำนาย 80% (Prediction Interval)")
+    pdf.cell(
+        box_w - 7,
+        4.5,
+        "80% Prediction Interval" if is_en else "ช่วงทำนาย 80% (Prediction Interval)",
+    )
     pdf.set_xy(right_x + 3.5, top_y + 8.0)
     pdf.set_font(_FONT_FAMILY, "B", 16)
     pdf.set_text_color(*_C_TEXT)
@@ -186,22 +520,38 @@ def build_predict_pdf(inputs: dict[str, Any], res: dict[str, Any]) -> bytes:
     pdf.set_xy(right_x + 3.5, top_y + 16.5)
     pdf.set_font(_FONT_FAMILY, "", 8.8)
     pdf.set_text_color(*_C_MUTED)
-    pdf.cell(box_w - 7, 4.5, f"ค่าฐานอ้างอิงชุดข้อมูล (Base value): {base_val:.2f} mmol/g")
+    pdf.cell(
+        box_w - 7,
+        4.5,
+        (
+            f"Baseline Value: {base_val:.2f} mmol/g"
+            if is_en
+            else f"ค่าฐานอ้างอิงชุดข้อมูล (Base value): {base_val:.2f} mmol/g"
+        ),
+    )
 
     pdf.set_xy(left_x, top_y + box_h + 3.5)
 
-    # Confidence status & OOD box
+    # Reliability status & Range Check box
     tier = str(res.get("status_tier", "high"))
     pal = _STATUS_COLORS.get(tier, _STATUS_COLORS["high"])
-    status_label = str(res.get("status_label", ""))
-    ood_reasons = [str(r) for r in res.get("ood_reasons", []) if r]
+    status_label = _localize_status_label(str(res.get("status_label", "")), tier, norm_lang)
+    ood_reasons = [
+        _localize_ood_reason(str(r), norm_lang)
+        for r in res.get("ood_reasons", [])
+        if r
+    ]
 
     status_lines = [status_label] if status_label else []
     if ood_reasons:
         for reason in ood_reasons:
             status_lines.append(f"• {reason}")
     else:
-        status_lines.append("• อยู่ในขอบเขตข้อมูลฝึก (In-distribution)")
+        status_lines.append(
+            "• Within training data range (In-distribution)"
+            if is_en
+            else "• อยู่ในขอบเขตข้อมูลฝึก (In-distribution)"
+        )
 
     pdf.set_fill_color(*pal["bg"])
     pdf.set_draw_color(*pal["border"])
@@ -225,82 +575,135 @@ def build_predict_pdf(inputs: dict[str, Any], res: dict[str, Any]) -> bytes:
 
     pdf.ln(2.5)
     pdf.note_banner(
-        "หมายเหตุเกณฑ์อ้างอิง (P4 Strict Biomass-Holdout): "
-        "Level 2 (มีผลแล็บ BET/รูพรุน) R² = 0.53 | Level 1 (ไม่มีผลแล็บ) R² = 0.24 "
-        "— ใช้คัดกรองเบื้องต้นก่อนทดลอง ไม่ใช่แทนการวัดจริง"
+        (
+            "Benchmark Reference (Strict Biomass-Holdout): "
+            "With Lab Data (BET / Porosity) R² = 0.53 | Synthesis-Only (no lab data) R² = 0.24 "
+            "— for preliminary pre-experimental screening only, not a substitute for laboratory testing."
+        )
+        if is_en
+        else (
+            "หมายเหตุเกณฑ์อ้างอิง (ทดสอบแยกตามชนิดชีวมวล): "
+            "รวมผลแล็บ BET/รูพรุน R² = 0.53 | สภาวะการผลิตล้วน (ไม่มีผลแล็บ) R² = 0.24 "
+            "— ใช้คัดกรองเบื้องต้นก่อนทดลอง ไม่ใช่แทนการวัดจริง"
+        )
     )
 
     # Section 1: Synthesis inputs table
-    pdf.section_heading("1. สภาวะสังเคราะห์และการวัดผล")
-    activator = str(inputs.get("activator", ""))
-    ratio_str = (
-        "ไม่ใช้สารเคมี (0.0)"
-        if _is_gas_activator(activator)
-        else f"{float(inputs.get('ratio', 0.0)):.1f} : 1"
+    pdf.section_heading(
+        "1. Synthesis & Adsorption Measurement Conditions"
+        if is_en
+        else "1. สภาวะสังเคราะห์และการวัดผล"
     )
-    n_txt = "เติมไนโตรเจน (เช่น ยูเรีย)" if inputs.get("n_doped") else "ไม่เติมไนโตรเจน"
+    raw_activator = str(inputs.get("activator", ""))
+    activator_disp = _localize_activator(raw_activator, norm_lang)
+    crop_disp = _localize_crop_name(str(inputs.get("crop_name", "")), norm_lang)
+    is_gas = _is_gas_activator(raw_activator)
 
-    input_rows = [
-        ("ชีวมวลตั้งต้น", str(inputs.get("crop_name", ""))),
-        ("สารกระตุ้น", activator),
-        ("การเติมไนโตรเจน", n_txt),
-        ("อัตราส่วนสารกระตุ้นต่อชีวมวล", ratio_str),
-        ("อุณหภูมิคาร์บอไนซ์", f"{inputs.get('carb_temp', '')} °C"),
-        ("อุณหภูมิกระตุ้น", f"{inputs.get('act_temp', '')} °C"),
-        ("เวลากระตุ้น", f"{float(inputs.get('act_time', 0.0)):.1f} ชั่วโมง"),
-        ("อุณหภูมิวัดการดูดซับ", f"{meas_temp} °C"),
-    ]
+    if is_en:
+        ratio_str = (
+            "No chemical agent (0.0)"
+            if is_gas
+            else f"{float(inputs.get('ratio', 0.0)):.1f} : 1"
+        )
+        n_txt = "N-doped (e.g., urea)" if inputs.get("n_doped") else "Un-doped"
+        input_rows = [
+            ("Biomass Feedstock", crop_disp),
+            ("Activating Agent", activator_disp),
+            ("Nitrogen Doping (N-doping)", n_txt),
+            ("Impregnation Ratio (Agent : Biomass)", ratio_str),
+            ("Carbonization Temperature", f"{inputs.get('carb_temp', '')} °C"),
+            ("Activation Temperature", f"{inputs.get('act_temp', '')} °C"),
+            ("Activation Time", f"{float(inputs.get('act_time', 0.0)):.1f} hours"),
+            ("Adsorption Temperature", f"{meas_temp} °C"),
+        ]
+        col1_hdr, col2_hdr = "Parameter", "Specified Value"
+    else:
+        ratio_str = (
+            "ไม่ใช้สารเคมี (0.0)"
+            if is_gas
+            else f"{float(inputs.get('ratio', 0.0)):.1f} : 1"
+        )
+        n_txt = "เติมไนโตรเจน (เช่น ยูเรีย)" if inputs.get("n_doped") else "ไม่เติมไนโตรเจน"
+        input_rows = [
+            ("ชีวมวลตั้งต้น", crop_disp),
+            ("สารกระตุ้น", activator_disp),
+            ("การเติมไนโตรเจน", n_txt),
+            ("อัตราส่วนสารกระตุ้นต่อชีวมวล", ratio_str),
+            ("อุณหภูมิคาร์บอไนซ์", f"{inputs.get('carb_temp', '')} °C"),
+            ("อุณหภูมิกระตุ้น", f"{inputs.get('act_temp', '')} °C"),
+            ("เวลากระตุ้น", f"{float(inputs.get('act_time', 0.0)):.1f} ชั่วโมง"),
+            ("อุณหภูมิวัดการดูดซับ", f"{meas_temp} °C"),
+        ]
+        col1_hdr, col2_hdr = "ตัวแปร", "ค่าที่กำหนด"
 
     header_style = FontFace(emphasis="BOLD", color=_C_TEXT, fill_color=_C_SURFACE)
-    pdf.set_font(_FONT_FAMILY, "", 9.2)
+    pdf.set_font(_FONT_FAMILY, "", 9.0)
     pdf.set_draw_color(*_C_BORDER)
     with pdf.table(
         col_widths=(68, 114),
         headings_style=header_style,
-        line_height=5.2,
-        padding=2.0,
+        line_height=4.7,
+        padding=(1.4, 2.0),
         text_align=(Align.L, Align.L),
         borders_layout="ALL",
     ) as table:
         hdr = table.row()
-        hdr.cell("ตัวแปร")
-        hdr.cell("ค่าที่กำหนด")
+        hdr.cell(col1_hdr)
+        hdr.cell(col2_hdr)
         for k, v in input_rows:
             row = table.row()
             row.cell(k)
             row.cell(v)
 
     # Section 2: SHAP table
-    pdf.section_heading("2. เหตุผลประกอบการทำนายรายตัวแปร (SHAP)")
+    pdf.section_heading(
+        "2. Feature Attribution (SHAP)"
+        if is_en
+        else "2. เหตุผลประกอบการทำนายรายตัวแปร (SHAP)"
+    )
     shap_items = [
         item
         for item in res.get("shap_items", [])
         if abs(round(float(item.get("impact", 0.0)), 2)) > 0
     ]
     if shap_items:
-        pdf.set_font(_FONT_FAMILY, "", 9.0)
+        pdf.set_font(_FONT_FAMILY, "", 8.7)
+        shap_widths = (57, 29, 96) if is_en else (52, 28, 102)
         with pdf.table(
-            col_widths=(52, 28, 102),
+            col_widths=shap_widths,
             headings_style=header_style,
-            line_height=5.0,
-            padding=2.0,
+            line_height=4.5,
+            padding=(1.35, 1.8),
             text_align=(Align.L, Align.R, Align.L),
             borders_layout="ALL",
         ) as table:
             hdr = table.row()
-            hdr.cell("ตัวแปรและสภาวะ")
-            hdr.cell("ผลกระทบ (mmol/g)")
-            hdr.cell("คำอธิบายเชิงกลไก")
+            if is_en:
+                hdr.cell("Feature & Condition")
+                hdr.cell("Impact (mmol/g)")
+                hdr.cell("Attribution Details")
+            else:
+                hdr.cell("ตัวแปรและสภาวะ")
+                hdr.cell("ผลกระทบ (mmol/g)")
+                hdr.cell("คำอธิบายเชิงกลไก")
             for item in shap_items:
                 impact = float(item.get("impact", 0.0))
                 row = table.row()
-                row.cell(str(item.get("label", "")))
+                row.cell(_localize_shap_text(str(item.get("label", "")), norm_lang))
                 row.cell(f"{impact:+.2f}")
-                row.cell(str(item.get("reason", "")))
+                row.cell(_localize_shap_text(str(item.get("reason", "")), norm_lang))
     else:
         pdf.set_font(_FONT_FAMILY, "", 9.2)
         pdf.set_text_color(*_C_MUTED)
-        pdf.cell(0, 6, "ไม่มีตัวแปรที่มีผลกระทบสุทธิมากกว่า ±0.00 mmol/g")
+        pdf.cell(
+            0,
+            6,
+            (
+                "No individual feature contributes more than ±0.00 mmol/g net impact."
+                if is_en
+                else "ไม่มีตัวแปรที่มีผลกระทบสุทธิมากกว่า ±0.00 mmol/g"
+            ),
+        )
 
     return bytes(pdf.output())
 
@@ -310,16 +713,27 @@ def build_recommend_pdf(
     max_temp: int,
     meas_temp: int,
     top5: list[dict[str, Any]],
+    lang: str = "th",
 ) -> bytes:
-    """Build a Thai PDF report for the top-5 recommended synthesis conditions."""
-    pdf = _CarbonPDF()
+    """Build a Thai or English PDF report for the top-5 recommended synthesis conditions."""
+    norm_lang = _norm_lang(lang)
+    is_en = norm_lang == "en"
+    pdf = _CarbonPDF(lang=norm_lang)
     timestamp_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    crop_disp = _localize_crop_name(crop_name, norm_lang)
 
-    _draw_header(
-        pdf,
-        f"{len(top5)} สภาวะการผลิตที่เหมาะสมที่สุดสำหรับ {crop_name} (ไม่เกิน {max_temp} °C, วัดที่ {meas_temp} °C)",
-        f"ระบบคัดกรองถ่านกัมมันต์จากชีวมวลเกษตร | วันที่บันทึก: {timestamp_str} น.",
-    )
+    if is_en:
+        _draw_header(
+            pdf,
+            f"Top {len(top5)} Recommended Synthesis Conditions for {crop_disp} (≤ {max_temp} °C, measured at {meas_temp} °C)",
+            f"Agricultural Biomass Activated Carbon Screening System | Generated: {timestamp_str}",
+        )
+    else:
+        _draw_header(
+            pdf,
+            f"{len(top5)} สภาวะการผลิตที่เหมาะสมที่สุดสำหรับ {crop_disp} (ไม่เกิน {max_temp} °C, วัดที่ {meas_temp} °C)",
+            f"ระบบคัดกรองถ่านกัมมันต์จากชีวมวลเกษตร | วันที่บันทึก: {timestamp_str} น.",
+        )
 
     spread_note = ""
     if len(top5) >= 2:
@@ -328,24 +742,48 @@ def build_recommend_pdf(
             (float(r["ci80_high"]) - float(r["ci80_low"])) / 2.0 for r in top5
         )
         if spread < half_width:
-            spread_note = (
-                f"หมายเหตุ: อันดับ 1 ({float(top5[0]['uptake_mmol_g']):.2f}) "
-                f"กับอันดับ {len(top5)} ({float(top5[-1]['uptake_mmol_g']):.2f}) "
-                f"ต่างกัน {spread:.2f} mmol/g ซึ่งน้อยกว่าความกว้างครึ่งช่วงทำนาย "
-                f"(±{half_width:.2f} mmol/g) · "
-            )
+            if is_en:
+                spread_note = (
+                    f"Note: Rank 1 ({float(top5[0]['uptake_mmol_g']):.2f}) and "
+                    f"Rank {len(top5)} ({float(top5[-1]['uptake_mmol_g']):.2f}) "
+                    f"differ by {spread:.2f} mmol/g, which is smaller than the prediction interval "
+                    f"half-width (±{half_width:.2f} mmol/g) · "
+                )
+            else:
+                spread_note = (
+                    f"หมายเหตุ: อันดับ 1 ({float(top5[0]['uptake_mmol_g']):.2f}) "
+                    f"กับอันดับ {len(top5)} ({float(top5[-1]['uptake_mmol_g']):.2f}) "
+                    f"ต่างกัน {spread:.2f} mmol/g ซึ่งน้อยกว่าความกว้างครึ่งช่วงทำนาย "
+                    f"(±{half_width:.2f} mmol/g) · "
+                )
 
-    pdf.note_banner(
-        f"{spread_note}โหมดแนะนำใช้ Level 1 (ไม่มีผลแล็บ · P4 R² = 0.24; เทียบกับ Level 2 R² = 0.53) "
-        "เรียงสูตรที่น่าเชื่อถือขึ้นก่อน — ใช้คัดกรองก่อนทดลอง ไม่ใช่แทนการวัดจริง"
-    )
-
-    pdf.section_heading(f"1. ตารางเปรียบเทียบ {len(top5)} สภาวะการผลิตที่แนะนำ")
+    if is_en:
+        pdf.note_banner(
+            f"{spread_note}Recommendation mode evaluates synthesis-only conditions "
+            "(no lab data; holdout R² = 0.24 vs. 0.53 with lab data), prioritizing "
+            "more reliable formulations — for preliminary screening only, not a substitute for laboratory testing."
+        )
+        pdf.section_heading(f"1. Comparison of Top {len(top5)} Recommended Synthesis Conditions")
+    else:
+        pdf.note_banner(
+            f"{spread_note}โหมดแนะนำประเมินจากสภาวะการผลิตล้วน (ไม่มีผลแล็บ · R² = 0.24; "
+            "เทียบกับแบบมีผลแล็บ R² = 0.53) เรียงสูตรที่น่าเชื่อถือขึ้นก่อน — "
+            "ใช้คัดกรองก่อนทดลอง ไม่ใช่แทนการวัดจริง"
+        )
+        pdf.section_heading(f"1. ตารางเปรียบเทียบ {len(top5)} สภาวะการผลิตที่แนะนำ")
 
     if not top5:
         pdf.set_font(_FONT_FAMILY, "", 9.5)
         pdf.set_text_color(*_C_MUTED)
-        pdf.cell(0, 6, "ไม่พบสภาวะที่ตรงตามเงื่อนไขที่กำหนด")
+        pdf.cell(
+            0,
+            6,
+            (
+                "No synthesis conditions matched the specified constraints."
+                if is_en
+                else "ไม่พบสภาวะที่ตรงตามเงื่อนไขที่กำหนด"
+            ),
+        )
         return bytes(pdf.output())
 
     header_style = FontFace(emphasis="BOLD", color=_C_TEXT, fill_color=_C_SURFACE)
@@ -353,7 +791,7 @@ def build_recommend_pdf(
     pdf.set_font(_FONT_FAMILY, "", 8.4)
     pdf.set_draw_color(*_C_BORDER)
 
-    col_widths = (11, 18, 16, 16, 15, 16, 22, 34, 34)
+    col_widths = (10, 20, 15, 14, 16, 16, 20, 36, 35) if is_en else (11, 18, 16, 16, 15, 16, 22, 34, 34)
     with pdf.table(
         col_widths=col_widths,
         headings_style=header_style,
@@ -373,81 +811,136 @@ def build_recommend_pdf(
         borders_layout="ALL",
     ) as table:
         hdr = table.row()
-        hdr.cell("อันดับ")
-        hdr.cell("สารกระตุ้น")
-        hdr.cell("อัตราส่วน")
-        hdr.cell("อุณหภูมิ")
-        hdr.cell("เวลา")
-        hdr.cell("N-doping")
-        hdr.cell("ค่าทำนาย")
-        hdr.cell("ช่วงทำนาย 80%")
-        hdr.cell("ระดับความน่าเชื่อถือ")
+        if is_en:
+            hdr.cell("Rank")
+            hdr.cell("Activator")
+            hdr.cell("Ratio")
+            hdr.cell("Temp")
+            hdr.cell("Time")
+            hdr.cell("N-doping")
+            hdr.cell("Predicted")
+            hdr.cell("80% Prediction Interval")
+            hdr.cell("Reliability")
+        else:
+            hdr.cell("อันดับ")
+            hdr.cell("สารกระตุ้น")
+            hdr.cell("อัตราส่วน")
+            hdr.cell("อุณหภูมิ")
+            hdr.cell("เวลา")
+            hdr.cell("N-doping")
+            hdr.cell("ค่าทำนาย")
+            hdr.cell("ช่วงทำนาย 80%")
+            hdr.cell("ระดับความน่าเชื่อถือ")
 
         for r in top5:
             rank = int(r.get("rank", 0))
-            n_txt = r.get("n_doped_text") or ("เติม" if r.get("n_doped") else "ไม่เติม")
+            act_str = _localize_activator(str(r.get("activator", "")), norm_lang)
+            ratio_disp = _localize_ratio_str(
+                str(r.get("ratio_str", "")),
+                act_str,
+                r.get("ratio", 0.0),
+                norm_lang,
+            )
+            n_txt = _localize_n_table_text(r, norm_lang)
             ci_low = float(r.get("ci80_low", 0.0))
             ci_high = float(r.get("ci80_high", 0.0))
             half_w = (ci_high - ci_low) / 2.0
+            conf_str = _localize_confidence(str(r.get("confidence", "")), norm_lang)
+            time_unit = "hours" if is_en else "ชม."
             row_style = highlight_style if rank == 1 else None
             row = table.row(style=row_style)
             row.cell(str(rank))
-            row.cell(str(r.get("activator", "")))
-            row.cell(str(r.get("ratio_str", "")))
+            row.cell(act_str)
+            row.cell(ratio_disp)
             row.cell(f"{r.get('act_temp', '')} °C")
-            row.cell(f"{float(r.get('act_time', 0.0)):.1f} ชม.")
+            row.cell(f"{float(r.get('act_time', 0.0)):.1f} {time_unit}")
             row.cell(n_txt)
             row.cell(f"{float(r.get('uptake_mmol_g', 0.0)):.2f} mmol/g")
             row.cell(f"{ci_low:.2f}–{ci_high:.2f} (±{half_w:.2f})")
-            row.cell(str(r.get("confidence", "")))
+            row.cell(conf_str)
 
-    pdf.section_heading("2. เหตุผลเชิงกลไก (ข้อมูลทั่วไปจากงานวิจัย ไม่ใช่ผลจากโมเดล)")
+    pdf.section_heading(
+        "2. Mechanistic Rationale (General literature context, not a model output)"
+        if is_en
+        else "2. เหตุผลเชิงกลไก (ข้อมูลทั่วไปจากงานวิจัย ไม่ใช่ผลจากโมเดล)"
+    )
     for r in top5:
         rank = int(r.get("rank", 0))
-        act = str(r.get("activator", ""))
-        ratio_str = str(r.get("ratio_str", ""))
+        act = _localize_activator(str(r.get("activator", "")), norm_lang)
+        ratio_str = _localize_ratio_str(
+            str(r.get("ratio_str", "")),
+            act,
+            r.get("ratio", 0.0),
+            norm_lang,
+        )
         act_temp = r.get("act_temp", "")
         act_time = float(r.get("act_time", 0.0))
-        n_txt = (
-            "เติมหรือไม่เติมไนโตรเจนก็ได้"
-            if r.get("n_either")
-            else ("เติมไนโตรเจน" if r.get("n_doped") else "ไม่เติมไนโตรเจน")
-        )
+        if is_en:
+            n_txt = (
+                "N-doping optional"
+                if r.get("n_either")
+                else ("N-doped" if r.get("n_doped") else "Un-doped")
+            )
+        else:
+            n_txt = (
+                "เติมหรือไม่เติมไนโตรเจนก็ได้"
+                if r.get("n_either")
+                else ("เติมไนโตรเจน" if r.get("n_doped") else "ไม่เติมไนโตรเจน")
+            )
         uptake = float(r.get("uptake_mmol_g", 0.0))
         ci_low = float(r.get("ci80_low", 0.0))
         ci_high = float(r.get("ci80_high", 0.0))
-        reason = str(r.get("reason", ""))
+        reason = _localize_recommend_reason(str(r.get("reason", "")), r, max_temp, norm_lang)
 
         pdf.set_fill_color(*(_C_HIGHLIGHT if rank == 1 else _C_WHITE))
         pdf.set_draw_color(*_C_BORDER)
-        pdf.set_font(_FONT_FAMILY, "B", 9.2)
+        pdf.set_font(_FONT_FAMILY, "B", 9.0)
         pdf.set_text_color(*_C_PRIMARY)
-        title_line = (
-            f"อันดับ {rank}: {act} ({ratio_str}) | {act_temp} °C · {act_time:.1f} ชม. · {n_txt} "
-            f"— ค่าทำนาย {uptake:.2f} mmol/g (ช่วงทำนาย 80%: {ci_low:.2f}–{ci_high:.2f})"
-        )
+        if is_en:
+            title_line = (
+                f"Rank {rank}: {act} ({ratio_str}) | {act_temp} °C · {act_time:.1f} hours · {n_txt} "
+                f"— Predicted {uptake:.2f} mmol/g (80% Prediction Interval: {ci_low:.2f}–{ci_high:.2f})"
+            )
+        else:
+            title_line = (
+                f"อันดับ {rank}: {act} ({ratio_str}) | {act_temp} °C · {act_time:.1f} ชม. · {n_txt} "
+                f"— ค่าทำนาย {uptake:.2f} mmol/g (ช่วงทำนาย 80%: {ci_low:.2f}–{ci_high:.2f})"
+            )
+
+        # Keep each rationale card intact on a single page if near page bottom
+        usable_card_w = pdf.w - pdf.l_margin - pdf.r_margin - 5.2
+        pdf.set_font(_FONT_FAMILY, "B", 9.0)
+        t_lines = len(pdf.multi_cell(usable_card_w, 4.6, title_line, dry_run=True, output="LINES"))
+        pdf.set_font(_FONT_FAMILY, "", 8.8)
+        r_lines = len(pdf.multi_cell(usable_card_w, 4.5, reason, dry_run=True, output="LINES"))
+        est_card_h = t_lines * 4.6 + r_lines * 4.5 + 4.4
+        if pdf.get_y() + est_card_h > pdf.page_break_trigger:
+            pdf.add_page()
+
+        pdf.set_font(_FONT_FAMILY, "B", 9.0)
+        pdf.set_text_color(*_C_PRIMARY)
         pdf.multi_cell(
             0,
-            5.0,
+            4.6,
             title_line,
             border="LTR",
             fill=True,
-            padding=(2.2, 2.8, 0.8, 2.8),
+            padding=(1.6, 2.6, 0.6, 2.6),
             new_x=XPos.LMARGIN,
             new_y=YPos.NEXT,
         )
-        pdf.set_font(_FONT_FAMILY, "", 9.0)
+        pdf.set_font(_FONT_FAMILY, "", 8.8)
         pdf.set_text_color(*_C_TEXT)
         pdf.multi_cell(
             0,
-            4.8,
+            4.5,
             reason,
             border="LBR",
             fill=True,
-            padding=(0.8, 2.8, 2.2, 2.8),
+            padding=(0.6, 2.6, 1.6, 2.6),
             new_x=XPos.LMARGIN,
             new_y=YPos.NEXT,
         )
-        pdf.ln(2.0)
+        pdf.ln(1.4)
 
     return bytes(pdf.output())
