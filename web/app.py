@@ -1343,6 +1343,25 @@ button[data-testid="stBaseButton-primary"] span,
         flex: 1 1 100% !important;
         width: 100% !important;
     }}
+    .st-key-rec_filter_panel [data-testid="stHorizontalBlock"] {{
+        flex-direction: column !important;
+        flex-wrap: wrap !important;
+        gap: 0.6rem !important;
+    }}
+    .st-key-rec_filter_panel [data-testid="stHorizontalBlock"] > [data-testid="stColumn"],
+    .st-key-rec_filter_panel [data-testid="stHorizontalBlock"] > [data-testid="column"] {{
+        flex: 1 1 100% !important;
+        width: 100% !important;
+    }}
+    div[data-baseweb="popover"],
+    div[data-baseweb="popover"] ul[role="listbox"] {{
+        min-width: min(88vw, 340px) !important;
+        max-width: 92vw !important;
+    }}
+    div[data-baseweb="popover"] li[role="option"] {{
+        white-space: normal !important;
+        line-height: 1.35 !important;
+    }}
     .st-key-farmer_controls,
     .st-key-researcher_preset_panel,
     .st-key-researcher_inputs_panel,
