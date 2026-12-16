@@ -1285,10 +1285,11 @@ button[data-testid="stBaseButton-primary"] span,
     line-height: 1.6;
     margin: 0 0 0.95rem 0;
 }}
+[data-testid="stMarkdownContainer"] ul.result-empty-list,
 .result-empty-list {{
-    list-style: none;
-    margin: 0;
-    padding: 0.8rem 0.95rem;
+    list-style: none !important;
+    margin: 0 !important;
+    padding: 0.8rem 0.95rem !important;
     background: var(--paper);
     border: 1px solid var(--border);
     border-radius: 5px;
@@ -1298,10 +1299,16 @@ button[data-testid="stBaseButton-primary"] span,
     color: var(--ink);
     line-height: 1.48;
 }}
-.result-empty-list li {{
+[data-testid="stMarkdownContainer"] ul.result-empty-list li {{
     display: flex;
     align-items: flex-start;
     gap: 0.48rem;
+    margin: 0 !important;
+    padding: 0 !important;
+}}
+[data-testid="stMarkdownContainer"] ul.result-empty-list li::marker {{
+    display: none !important;
+    content: "" !important;
 }}
 .result-empty-dot {{
     width: 6px;
@@ -1829,11 +1836,12 @@ button[data-testid="stBaseButton-primary"] span,
         line-height: 1.45;
         margin-bottom: 0.6rem;
     }}
+    [data-testid="stMarkdownContainer"] ul.result-empty-list,
     .result-empty-list {{
-        padding: 0.55rem 0.6rem;
-        gap: 0.3rem;
-        font-size: 0.73rem;
-        line-height: 1.38;
+        padding: 0.45rem 0.5rem !important;
+        gap: 0.28rem !important;
+        font-size: 0.72rem !important;
+        line-height: 1.35 !important;
     }}
     .result-empty-dot {{
         margin-top: 0.36rem;
@@ -2383,26 +2391,26 @@ def _render_predict_empty_state(lang: str = "th") -> None:
             "characterization on the left, then click «Start Prediction» to compute the model forecast."
         )
         items = (
-            "Predicted CO2 uptake (mmol/g & mg/g) with 80% Prediction Interval",
-            "Training Range Check & reliability assessment",
-            "SHAP feature attributions & activation temperature curve (400–1000 °C)",
-            "Downloadable PDF screening report & CSV table",
+            "Predicted CO2 uptake + 80% Prediction Interval",
+            "Training Range Check & reliability",
+            "SHAP attributions & 400–1000 °C curve",
+            "Downloadable PDF report & CSV",
         )
         mrb_title = "<strong>Ready to Predict</strong>"
         mrb_sub = "Adjust parameters above, then tap «Start Prediction»"
         mrb_link = "Go to Start ↑"
     else:
         badge_txt = "พร้อมทำนายผล"
-        title_txt = "ปรับสภาวะการผลิตแล้วกดเริ่มทำนายผล"
+        title_txt = "ปรับสภาวะแล้วกดเริ่มทำนายผล"
         desc_txt = (
-            "เลือกชีวมวล สารกระตุ้น อุณหภูมิการผลิต และผลแล็บ (ถ้ามี) ที่คอลัมน์ด้านซ้าย "
-            "จากนั้นกดปุ่ม «เริ่มทำนายผล» เพื่อคำนวณผลลัพธ์"
+            "เลือกชีวมวล สารกระตุ้น อุณหภูมิ และผลแล็บ (ถ้ามี) ด้านซ้าย "
+            "แล้วกด «เริ่มทำนายผล»"
         )
         items = (
-            "ค่าทำนายการดูดซับ CO2 (mmol/g และ mg/g) พร้อมช่วงทำนาย 80%",
-            "ตรวจสอบขอบเขตข้อมูลฝึก (Range Check) และระดับความน่าเชื่อถือ",
-            "การอธิบายผลรายตัวแปร (SHAP) และกราฟแนวโน้มตามอุณหภูมิ (400–1000 °C)",
-            "ดาวน์โหลดรายงาน PDF และตารางสรุปผล CSV",
+            "ค่าทำนายดูดซับ CO2 (mmol/g, mg/g) + ช่วงทำนาย 80%",
+            "ตรวจสอบช่วงฝึก (Range Check)",
+            "กราฟ SHAP และแนวโน้ม 400–1000 °C",
+            "ดาวน์โหลดรายงาน PDF และตาราง CSV",
         )
         mrb_title = "<strong>พร้อมทำนายผล</strong>"
         mrb_sub = "ปรับค่าด้านบน แล้วกดปุ่ม «เริ่มทำนายผล»"
