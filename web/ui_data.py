@@ -316,7 +316,7 @@ def _fmt_metric(val: Any) -> str:
         fval = float(val)
     except (TypeError, ValueError):
         return str(val)
-    if math.isnan(fval):
+    if math.isnan(fval) or math.isinf(fval):
         return "—"
     return f"{fval:.4f}"
 
@@ -377,7 +377,27 @@ def _ratio_display(activator: str, ratio: float, lang: str = "th") -> str:
 
 
 def _float_or_default(val: Any, default: float) -> float:
-    return float(default if val is None else val)
+    if val is None:
+        return float(default)
+    try:
+        out = float(val)
+    except (TypeError, ValueError):
+        return float(default)
+    if math.isnan(out) or math.isinf(out):
+        return float(default)
+    return out
+
+
+def _int_or_default(val: Any, default: int) -> int:
+    if val is None:
+        return int(default)
+    try:
+        out = float(val)
+    except (TypeError, ValueError):
+        return int(default)
+    if math.isnan(out) or math.isinf(out):
+        return int(default)
+    return int(out)
 
 
 def _to_engine_inputs(inputs: dict[str, Any]) -> dict[str, Any]:
@@ -411,10 +431,10 @@ def _to_engine_inputs(inputs: dict[str, Any]) -> dict[str, Any]:
 def _format_engine_result(res: dict[str, Any], lang: str = "th") -> dict[str, Any]:
     """Adapt ``ml_engine.predict_uptake`` response for ``web/app.py``."""
     norm_lang = _normalize_lang(lang)
-    uptake = float(res["uptake_mmol_g"])
+    uptake = _float_or_default(res.get("uptake_mmol_g"), 0.0)
     shap_items: list[dict[str, Any]] = []
     for item in res.get("shap_contributions", []):
-        impact = round(float(item.get("impact", 0.0)), 2)
+        impact = round(_float_or_default(item.get("impact"), 0.0), 2)
         if impact == 0.0:
             continue
         reason = str(item.get("reason") or item.get("sentence", ""))
@@ -432,8 +452,8 @@ def _format_engine_result(res: dict[str, Any], lang: str = "th") -> dict[str, An
                 "reason": reason,
             }
         )
-    base_val = round(float(res["base_value"]), 2)
-    shown_sum = round(sum(float(s["impact"]) for s in shap_items), 2)
+    base_val = round(_float_or_default(res.get("base_value"), 0.0), 2)
+    shown_sum = round(sum(_float_or_default(s.get("impact"), 0.0) for s in shap_items), 2)
     residual = round(uptake - (base_val + shown_sum), 2)
     if abs(residual) >= 0.01:
         if norm_lang == "en":
@@ -460,17 +480,17 @@ def _format_engine_result(res: dict[str, Any], lang: str = "th") -> dict[str, An
     return {
         "uptake_mmol_g": uptake,
         "uptake_mg_g": round(uptake * _CO2_MMOL_TO_MG_PER_G, 1),
-        "ci80_low": float(res["ci80_low"]),
-        "ci80_high": float(res["ci80_high"]),
+        "ci80_low": _float_or_default(res.get("ci80_low"), 0.0),
+        "ci80_high": _float_or_default(res.get("ci80_high"), 0.0),
         "status_tier": str(res["confidence_level"]),
         "status_label": str(res["status_label"]),
-        "mahalanobis_dist": float(res["mahalanobis_dist"]),
+        "mahalanobis_dist": _float_or_default(res.get("mahalanobis_dist"), 0.0),
         "ood_reasons": list(res.get("ood_reasons", [])),
-        "base_value": float(res["base_value"]),
+        "base_value": _float_or_default(res.get("base_value"), 0.0),
         "shap_items": shap_items,
-        "model_level": int(res["model_level"]),
+        "model_level": _int_or_default(res.get("model_level"), 1),
         "model_name": str(res["model_name"]),
-        "q_hat_80": float(res["q_hat_80"]),
+        "q_hat_80": _float_or_default(res.get("q_hat_80"), 0.0),
     }
 
 
@@ -498,7 +518,7 @@ def _candidate_grid(
     norm_lang = _normalize_lang(lang)
     crop = _resolve_crop(crop_name)
     valid_acts = [a for a in activators if a in _ACTIVATOR_TO_ENGINE] or ["CO2", "Steam", "H3PO4"]
-    capped_temp = min(880, int(max_temp))
+    capped_temp = min(880, _int_or_default(max_temp, 0))
     if capped_temp < 480:
         return []
 
@@ -532,7 +552,7 @@ def _candidate_grid(
                     conf_level = str(res["confidence_level"])
                     if conf_level == "ood":
                         continue
-                    uptake = round(max(0.0, float(res["uptake_mmol_g"])), 2)
+                    uptake = round(max(0.0, _float_or_default(res.get("uptake_mmol_g"), 0.0)), 2)
                     candidates.append(
                         {
                             "crop": crop,
@@ -545,12 +565,12 @@ def _candidate_grid(
                             "pred": {
                                 "uptake_mmol_g": uptake,
                                 "uptake_mg_g": round(uptake * _CO2_MMOL_TO_MG_PER_G, 1),
-                                "ci80_low": float(res["ci80_low"]),
-                                "ci80_high": float(res["ci80_high"]),
+                                "ci80_low": _float_or_default(res.get("ci80_low"), 0.0),
+                                "ci80_high": _float_or_default(res.get("ci80_high"), 0.0),
                                 "status_tier": conf_level,
-                                "mahalanobis_dist": float(res["mahalanobis_dist"]),
+                                "mahalanobis_dist": _float_or_default(res.get("mahalanobis_dist"), 0.0),
                                 "ood_reasons": list(res.get("ood_reasons", [])),
-                                "model_level": int(res["model_level"]),
+                                "model_level": _int_or_default(res.get("model_level"), 1),
                                 "model_name": str(res["model_name"]),
                             },
                         }

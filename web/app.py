@@ -1564,7 +1564,7 @@ button[data-testid="stBaseButton-primary"] span,
     [data-testid="stMainBlockContainer"],
     .main .block-container {{
         margin: 0.35rem !important;
-        padding: 0.85rem 0.65rem !important;
+        padding: 0.5rem 0.45rem !important;
     }}
     .editorial-masthead {{
         padding-bottom: 0.75rem;
@@ -1577,7 +1577,7 @@ button[data-testid="stBaseButton-primary"] span,
     .editorial-title,
     .hero-title,
     .editorial-masthead h1 {{
-        font-size: 1.15rem !important;
+        font-size: 1.12rem !important;
         line-height: 1.28;
     }}
     .masthead-vignette {{
@@ -1631,7 +1631,7 @@ button[data-testid="stBaseButton-primary"] span,
     [data-testid="stMainBlockContainer"] [data-testid="stHorizontalBlock"] {{
         flex-direction: row !important;
         flex-wrap: nowrap !important;
-        gap: 0.55rem !important;
+        gap: 0.4rem !important;
         align-items: flex-start !important;
     }}
     [data-testid="stMainBlockContainer"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"],
@@ -1650,11 +1650,14 @@ button[data-testid="stBaseButton-primary"] span,
         flex: 1 1 100% !important;
         width: 100% !important;
     }}
+    .st-key-researcher_preset_panel [data-testid="stHorizontalBlock"],
     .st-key-rec_filter_panel [data-testid="stHorizontalBlock"] {{
         flex-direction: column !important;
         flex-wrap: wrap !important;
         gap: 0.6rem !important;
     }}
+    .st-key-researcher_preset_panel [data-testid="stHorizontalBlock"] > [data-testid="stColumn"],
+    .st-key-researcher_preset_panel [data-testid="stHorizontalBlock"] > [data-testid="column"],
     .st-key-rec_filter_panel [data-testid="stHorizontalBlock"] > [data-testid="stColumn"],
     .st-key-rec_filter_panel [data-testid="stHorizontalBlock"] > [data-testid="column"] {{
         flex: 1 1 100% !important;
@@ -1680,6 +1683,15 @@ button[data-testid="stBaseButton-primary"] span,
         padding-bottom: 0.35rem;
         margin-bottom: 0.55rem;
     }}
+    .step-header {{
+        font-size: 0.78rem;
+        line-height: 1.3;
+        margin: 0.35rem 0 0.45rem 0;
+    }}
+    .stepper-label {{
+        font-size: 0.75rem !important;
+        line-height: 1.28 !important;
+    }}
     .crop-note-box {{
         padding: 0.55rem 0.65rem;
         gap: 0.55rem;
@@ -1697,8 +1709,8 @@ button[data-testid="stBaseButton-primary"] span,
         margin-bottom: 0.6rem;
     }}
     .result-heading {{
-        font-size: 0.78rem;
-        line-height: 1.35;
+        font-size: 0.74rem;
+        line-height: 1.3;
     }}
     .uptake-num {{
         font-size: 1.55rem;
@@ -1724,6 +1736,10 @@ button[data-testid="stBaseButton-primary"] span,
         flex-wrap: wrap;
         gap: 0.25rem;
     }}
+    .conf-status {{
+        font-size: 0.78rem;
+        line-height: 1.3;
+    }}
     .shap-panel {{
         padding: 0.7rem 0.65rem;
         margin-bottom: 0.6rem;
@@ -1740,7 +1756,11 @@ button[data-testid="stBaseButton-primary"] span,
         gap: 0.2rem;
         padding: 0.25rem 0;
     }}
-    .shap-feat, .shap-imp {{
+    .shap-feat {{
+        font-size: 0.72rem;
+        line-height: 1.25;
+    }}
+    .shap-imp {{
         font-size: 0.76rem;
     }}
     .shap-bullets {{
@@ -1752,7 +1772,8 @@ button[data-testid="stBaseButton-primary"] span,
         margin-bottom: 0.6rem;
     }}
     .sweep-title {{
-        font-size: 0.80rem;
+        font-size: 0.76rem;
+        line-height: 1.3;
     }}
     .sweep-badge {{
         font-size: 0.72rem;
@@ -2428,6 +2449,99 @@ def _filter_shap_items(shap_items: list[dict]) -> list[dict]:
     return filtered
 
 
+_SLIDER_BOUNDS: dict[str, tuple[float, float, float, bool]] = {
+    "res_ratio": (0.5, 4.5, 2.5, False),
+    "res_carb_temp": (300, 700, 500, True),
+    "res_act_temp": (400, 950, 750, True),
+    "res_act_time": (0.5, 4.0, 1.5, False),
+    "res_rec_max_temp": (500, 850, 800, True),
+}
+
+_LAB_NUMBER_BOUNDS: dict[str, tuple[float, float]] = {
+    "res_s_bet": (0.0, 4000.0),
+    "res_v_total": (0.0, 4.0),
+    "res_v_micro": (0.0, 2.0),
+    "res_char_n": (0.0, 15.0),
+    "res_char_o": (0.0, 60.0),
+    "res_raw_c": (0.0, 80.0),
+    "res_raw_n": (0.0, 10.0),
+    "res_raw_o": (0.0, 80.0),
+}
+
+
+def _clamp_numeric(val: Any, lo: float, hi: float, default: float, as_int: bool = False) -> int | float:
+    if isinstance(val, bool) or val is None:
+        return int(default) if as_int else float(default)
+    try:
+        num = float(val)
+    except (TypeError, ValueError):
+        return int(default) if as_int else float(default)
+    if math.isnan(num) or math.isinf(num):
+        return int(default) if as_int else float(default)
+    clamped = min(float(hi), max(float(lo), num))
+    return int(round(clamped)) if as_int else float(clamped)
+
+
+def _sanitize_optional_float(val: Any, lo: float, hi: float) -> float | None:
+    if val is None or isinstance(val, bool):
+        return None
+    try:
+        num = float(val)
+    except (TypeError, ValueError):
+        return None
+    if math.isnan(num) or math.isinf(num):
+        return None
+    return min(float(hi), max(float(lo), num))
+
+
+def _sanitize_widget_state() -> None:
+    """Clamp and validate researcher widget session state against exact widget bounds."""
+    for key, (lo, hi, default, as_int) in _SLIDER_BOUNDS.items():
+        if key in st.session_state:
+            st.session_state[key] = _clamp_numeric(st.session_state[key], lo, hi, default, as_int=as_int)
+
+    for key in ("res_meas_temp", "res_rec_meas_temp"):
+        if key in st.session_state:
+            val = st.session_state[key]
+            valid = False
+            if not isinstance(val, bool) and val is not None:
+                try:
+                    num = float(val)
+                    if not math.isnan(num) and num in (25.0, 0.0):
+                        st.session_state[key] = int(num)
+                        valid = True
+                except (TypeError, ValueError):
+                    pass
+            if not valid:
+                st.session_state[key] = 25
+
+    valid_acts = set(ui_data.ACTIVATOR_LIST)
+    default_rec_acts = [a for a in ("KOH", "K2CO3", "H3PO4") if a in valid_acts]
+    if "res_rec_acts" in st.session_state:
+        raw_acts = st.session_state["res_rec_acts"]
+        if isinstance(raw_acts, list):
+            st.session_state["res_rec_acts"] = [a for a in raw_acts if a in valid_acts]
+        else:
+            st.session_state["res_rec_acts"] = default_rec_acts
+
+    if "res_activator" in st.session_state and st.session_state["res_activator"] not in valid_acts:
+        st.session_state["res_activator"] = "CO2" if "CO2" in valid_acts else ui_data.ACTIVATOR_LIST[0]
+
+    crop_names = [c["name"] for c in ui_data.FARMER_CROPS]
+    if crop_names:
+        valid_crops = set(crop_names)
+        for key in ("res_crop", "res_rec_crop"):
+            if key in st.session_state and st.session_state[key] not in valid_crops:
+                st.session_state[key] = crop_names[0]
+
+    if "res_preset" in st.session_state and st.session_state["res_preset"] not in ui_data.RESEARCHER_PRESETS:
+        st.session_state["res_preset"] = CUSTOM_PRESET_LABEL
+
+    for key, (lo, hi) in _LAB_NUMBER_BOUNDS.items():
+        if key in st.session_state:
+            st.session_state[key] = _sanitize_optional_float(st.session_state[key], lo, hi)
+
+
 def _restore_widget_state(backup_key: str, keys: tuple[str, ...]) -> None:
     backup = st.session_state.get(backup_key)
     if not isinstance(backup, dict):
@@ -2435,6 +2549,7 @@ def _restore_widget_state(backup_key: str, keys: tuple[str, ...]) -> None:
     for key in keys:
         if key not in st.session_state and key in backup:
             st.session_state[key] = backup[key]
+    _sanitize_widget_state()
 
 
 def _backup_widget_state(backup_key: str, keys: tuple[str, ...]) -> None:
@@ -2475,6 +2590,7 @@ def _init_researcher_state() -> None:
     if st.session_state.get("res_activator") not in ui_data.ACTIVATOR_LIST:
         fallback_act = "CO2" if "CO2" in ui_data.ACTIVATOR_LIST else ui_data.ACTIVATOR_LIST[0]
         st.session_state["res_activator"] = fallback_act
+    _sanitize_widget_state()
 
 
 def _on_researcher_preset_change() -> None:
@@ -2574,6 +2690,7 @@ def _stepper_slider(label: str, **kwargs: Any) -> Any:
 def _render_researcher_predict_tab(lang: str = "th") -> None:
     is_en = lang == "en"
     _init_researcher_state()
+    _sanitize_widget_state()
     crop_names = [c["name"] for c in ui_data.FARMER_CROPS]
 
     with st.container(key="researcher_preset_panel"):
@@ -3322,16 +3439,14 @@ def _render_researcher_predict_tab(lang: str = "th") -> None:
 def _render_researcher_recommend_tab(lang: str = "th") -> None:
     is_en = lang == "en"
     _restore_widget_state("_recommend_state_backup", _RECOMMEND_WIDGET_KEYS)
+    _sanitize_widget_state()
     crop_names = [c["name"] for c in ui_data.FARMER_CROPS]
     default_rec_acts = [a for a in ("KOH", "K2CO3", "H3PO4") if a in ui_data.ACTIVATOR_LIST]
     if "res_rec_acts" not in st.session_state:
         st.session_state["res_rec_acts"] = default_rec_acts
-    else:
-        st.session_state["res_rec_acts"] = [
-            a for a in st.session_state["res_rec_acts"] if a in ui_data.ACTIVATOR_LIST
-        ]
     if "res_rec_max_temp" not in st.session_state:
         st.session_state["res_rec_max_temp"] = 800
+    _sanitize_widget_state()
 
     with st.container(key="rec_filter_panel"):
         panel_title = (

@@ -441,6 +441,18 @@ def _safe_float(val: Any, default: float | None = 0.0) -> float | None:
     return default if num != num else num
 
 
+def _safe_int(val: Any, default: int | None = 0) -> int | None:
+    if val is None or (isinstance(val, str) and not val.strip()) or isinstance(val, bool):
+        return default
+    try:
+        return int(val)
+    except (TypeError, ValueError):
+        num = _safe_float(val, default=None)
+        if num is None or num in (float("inf"), float("-inf")):
+            return default
+        return int(num)
+
+
 def _fmt_temp(val: Any) -> str:
     num = _safe_float(val, default=None)
     if num is None:
@@ -773,25 +785,32 @@ def build_recommend_pdf(
 
     spread_note = ""
     if len(top5) >= 2:
-        spread = float(top5[0]["uptake_mmol_g"]) - float(top5[-1]["uptake_mmol_g"])
-        half_width = max(
-            (float(r["ci80_high"]) - float(r["ci80_low"])) / 2.0 for r in top5
-        )
-        if spread < half_width:
-            if is_en:
-                spread_note = (
-                    f"Note: Rank 1 ({float(top5[0]['uptake_mmol_g']):.2f}) and "
-                    f"Rank {len(top5)} ({float(top5[-1]['uptake_mmol_g']):.2f}) "
-                    f"differ by {spread:.2f} mmol/g, which is smaller than the prediction interval "
-                    f"half-width (±{half_width:.2f} mmol/g) · "
-                )
-            else:
-                spread_note = (
-                    f"หมายเหตุ: อันดับ 1 ({float(top5[0]['uptake_mmol_g']):.2f}) "
-                    f"กับอันดับ {len(top5)} ({float(top5[-1]['uptake_mmol_g']):.2f}) "
-                    f"ต่างกัน {spread:.2f} mmol/g ซึ่งน้อยกว่าความกว้างครึ่งช่วงทำนาย "
-                    f"(±{half_width:.2f} mmol/g) · "
-                )
+        first_uptake = _safe_float(top5[0].get("uptake_mmol_g"), default=None)
+        last_uptake = _safe_float(top5[-1].get("uptake_mmol_g"), default=None)
+        half_widths = [
+            (ci_h - ci_l) / 2.0
+            for r in top5
+            if (ci_h := _safe_float(r.get("ci80_high"), default=None)) is not None
+            and (ci_l := _safe_float(r.get("ci80_low"), default=None)) is not None
+        ]
+        if first_uptake is not None and last_uptake is not None and half_widths:
+            spread = first_uptake - last_uptake
+            half_width = max(half_widths)
+            if spread < half_width:
+                if is_en:
+                    spread_note = (
+                        f"Note: Rank 1 ({first_uptake:.2f}) and "
+                        f"Rank {len(top5)} ({last_uptake:.2f}) "
+                        f"differ by {spread:.2f} mmol/g, which is smaller than the prediction interval "
+                        f"half-width (±{half_width:.2f} mmol/g) · "
+                    )
+                else:
+                    spread_note = (
+                        f"หมายเหตุ: อันดับ 1 ({first_uptake:.2f}) "
+                        f"กับอันดับ {len(top5)} ({last_uptake:.2f}) "
+                        f"ต่างกัน {spread:.2f} mmol/g ซึ่งน้อยกว่าความกว้างครึ่งช่วงทำนาย "
+                        f"(±{half_width:.2f} mmol/g) · "
+                    )
 
     if is_en:
         pdf.note_banner(
@@ -868,8 +887,10 @@ def build_recommend_pdf(
             hdr.cell("ช่วงทำนาย 80%")
             hdr.cell("ระดับความน่าเชื่อถือ")
 
+        time_unit = "hours" if is_en else "ชม."
         for r in top5:
-            rank = int(r.get("rank", 0))
+            rank = _safe_int(r.get("rank"), default=None)
+            rank_disp = str(rank) if rank is not None else "–"
             act_str = _localize_activator(str(r.get("activator", "")), norm_lang)
             ratio_disp = _localize_ratio_str(
                 str(r.get("ratio_str", "")),
@@ -878,21 +899,28 @@ def build_recommend_pdf(
                 norm_lang,
             )
             n_txt = _localize_n_table_text(r, norm_lang)
-            ci_low = float(r.get("ci80_low", 0.0))
-            ci_high = float(r.get("ci80_high", 0.0))
-            half_w = (ci_high - ci_low) / 2.0
+            ci_low = _safe_float(r.get("ci80_low"), default=None)
+            ci_high = _safe_float(r.get("ci80_high"), default=None)
+            if ci_low is not None and ci_high is not None:
+                half_w = (ci_high - ci_low) / 2.0
+                ci_disp = f"{ci_low:.2f}–{ci_high:.2f} (±{half_w:.2f})"
+            else:
+                ci_disp = "–"
+            act_time = _safe_float(r.get("act_time"), default=None)
+            act_time_disp = f"{act_time:.1f} {time_unit}" if act_time is not None else "–"
+            uptake = _safe_float(r.get("uptake_mmol_g"), default=None)
+            uptake_disp = f"{uptake:.2f} mmol/g" if uptake is not None else "–"
             conf_str = _localize_confidence(str(r.get("confidence", "")), norm_lang)
-            time_unit = "hours" if is_en else "ชม."
             row_style = highlight_style if rank == 1 else None
             row = table.row(style=row_style)
-            row.cell(str(rank))
+            row.cell(rank_disp)
             row.cell(act_str)
             row.cell(ratio_disp)
-            row.cell(f"{r.get('act_temp', '')} °C")
-            row.cell(f"{float(r.get('act_time', 0.0)):.1f} {time_unit}")
+            row.cell(_fmt_temp(r.get("act_temp")))
+            row.cell(act_time_disp)
             row.cell(n_txt)
-            row.cell(f"{float(r.get('uptake_mmol_g', 0.0)):.2f} mmol/g")
-            row.cell(f"{ci_low:.2f}–{ci_high:.2f} (±{half_w:.2f})")
+            row.cell(uptake_disp)
+            row.cell(ci_disp)
             row.cell(conf_str)
 
     pdf.section_heading(
@@ -901,7 +929,8 @@ def build_recommend_pdf(
         else "2. เหตุผลเชิงกลไก (ข้อมูลทั่วไปจากงานวิจัย ไม่ใช่ผลจากโมเดล)"
     )
     for r in top5:
-        rank = int(r.get("rank", 0))
+        rank = _safe_int(r.get("rank"), default=None)
+        rank_disp = str(rank) if rank is not None else "–"
         act = _localize_activator(str(r.get("activator", "")), norm_lang)
         ratio_str = _localize_ratio_str(
             str(r.get("ratio_str", "")),
@@ -909,8 +938,9 @@ def build_recommend_pdf(
             r.get("ratio", 0.0),
             norm_lang,
         )
-        act_temp = r.get("act_temp", "")
-        act_time = float(r.get("act_time", 0.0))
+        act_temp_disp = _fmt_temp(r.get("act_temp"))
+        act_time = _safe_float(r.get("act_time"), default=None)
+        act_time_disp = f"{act_time:.1f} {time_unit}" if act_time is not None else "–"
         if is_en:
             n_txt = (
                 "N-doping optional"
@@ -923,9 +953,15 @@ def build_recommend_pdf(
                 if r.get("n_either")
                 else ("เติมไนโตรเจน" if r.get("n_doped") else "ไม่เติมไนโตรเจน")
             )
-        uptake = float(r.get("uptake_mmol_g", 0.0))
-        ci_low = float(r.get("ci80_low", 0.0))
-        ci_high = float(r.get("ci80_high", 0.0))
+        uptake = _safe_float(r.get("uptake_mmol_g"), default=None)
+        uptake_disp = f"{uptake:.2f} mmol/g" if uptake is not None else "–"
+        ci_low = _safe_float(r.get("ci80_low"), default=None)
+        ci_high = _safe_float(r.get("ci80_high"), default=None)
+        ci_range_disp = (
+            f"{ci_low:.2f}–{ci_high:.2f}"
+            if (ci_low is not None and ci_high is not None)
+            else "–"
+        )
         reason = _localize_recommend_reason(str(r.get("reason", "")), r, max_temp, norm_lang)
 
         pdf.set_fill_color(*(_C_HIGHLIGHT if rank == 1 else _C_WHITE))
@@ -934,13 +970,13 @@ def build_recommend_pdf(
         pdf.set_text_color(*_C_PRIMARY)
         if is_en:
             title_line = (
-                f"Rank {rank}: {act} ({ratio_str}) | {act_temp} °C · {act_time:.1f} hours · {n_txt} "
-                f"— Predicted {uptake:.2f} mmol/g (80% Prediction Interval: {ci_low:.2f}–{ci_high:.2f})"
+                f"Rank {rank_disp}: {act} ({ratio_str}) | {act_temp_disp} · {act_time_disp} · {n_txt} "
+                f"— Predicted {uptake_disp} (80% Prediction Interval: {ci_range_disp})"
             )
         else:
             title_line = (
-                f"อันดับ {rank}: {act} ({ratio_str}) | {act_temp} °C · {act_time:.1f} ชม. · {n_txt} "
-                f"— ค่าทำนาย {uptake:.2f} mmol/g (ช่วงทำนาย 80%: {ci_low:.2f}–{ci_high:.2f})"
+                f"อันดับ {rank_disp}: {act} ({ratio_str}) | {act_temp_disp} · {act_time_disp} · {n_txt} "
+                f"— ค่าทำนาย {uptake_disp} (ช่วงทำนาย 80%: {ci_range_disp})"
             )
 
         # Keep each rationale card intact on a single page if near page bottom
