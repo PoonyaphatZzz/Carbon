@@ -76,6 +76,27 @@ _BIOMASS_TO_MODEL: dict[str, str] = {
     "Straw–Husk–Bagasse": "ฟาง-แกลบ-ชานอ้อย",
     "Other Biomass": "อื่น ๆ",
     "Algae": "สาหร่าย",
+    # 905d522 FARMER_CROPS group names, name_en equivalents, and aliases
+    "เปลือกแข็ง/เมล็ด (เช่น กะลามะพร้าว)": "เปลือกแข็ง/เมล็ด",
+    "Hard Shell / Seed (e.g., coconut shell)": "เปลือกแข็ง/เมล็ด",
+    "กะลามะพร้าว": "เปลือกแข็ง/เมล็ด",
+    "Coconut Shell": "เปลือกแข็ง/เมล็ด",
+    "เปลือกผลไม้ (เช่น ส้มโอ ทุเรียน กล้วย)": "เปลือกผลไม้",
+    "Fruit Peel (e.g., pomelo, durian, banana)": "เปลือกผลไม้",
+    "เปลือกผลไม้ (ส้มโอ ทุเรียน กล้วย)": "เปลือกผลไม้",
+    "Fruit Peel (Pomelo, Durian, Banana)": "เปลือกผลไม้",
+    "ฟาง-แกลบ-ชานอ้อย (เช่น ชานอ้อย แกลบ ฟางข้าว ซังข้าวโพด)": "ฟาง-แกลบ-ชานอ้อย",
+    "Straw–Husk–Bagasse (e.g., bagasse, rice husk, rice straw, corncob)": "ฟาง-แกลบ-ชานอ้อย",
+    "ชานอ้อย": "ฟาง-แกลบ-ชานอ้อย",
+    "แกลบและฟางข้าว": "ฟาง-แกลบ-ชานอ้อย",
+    "ซังข้าวโพด": "ฟาง-แกลบ-ชานอ้อย",
+    "Sugarcane Bagasse": "ฟาง-แกลบ-ชานอ้อย",
+    "Rice Husk & Straw": "ฟาง-แกลบ-ชานอ้อย",
+    "Corncob": "ฟาง-แกลบ-ชานอ้อย",
+    "อื่น ๆ (เช่น ไม้ไผ่ เศษไม้)": "อื่น ๆ",
+    "Other Biomass (e.g., bamboo, wood waste)": "อื่น ๆ",
+    "ไม้ไผ่และเศษไม้": "อื่น ๆ",
+    "Bamboo & Wood Waste": "อื่น ๆ",
 }
 
 _BIOMASS_GROUP_EN: dict[str, str] = {
@@ -617,12 +638,10 @@ def _compute_local_contributions(
 
     base_pred = float(_predict_df(art, baseline)[0])
 
+    row0 = df_row.iloc[0]
     act_val_str = _ACTIVATOR_DISPLAY_EN.get(meta["raw_activator"], meta["raw_activator"]) if is_en else meta["raw_activator"]
-    biomass_val_str = (
-        _BIOMASS_GROUP_EN.get(str(df_row.iloc[0]["biomass_group"]), "Other Biomass")
-        if is_en
-        else meta["raw_biomass"].split(" ")[0]
-    )
+    bg = str(row0["biomass_group"])
+    biomass_val_str = _BIOMASS_GROUP_EN.get(bg, bg) if is_en else bg
     ndop_val_str = (
         ("N-doped" if meta["is_ndoped"] else "Un-doped")
         if is_en
@@ -633,13 +652,18 @@ def _compute_local_contributions(
     # Measure marginal effect of changing each feature from baseline -> user input
     cols_to_explain: list[tuple[str, str]] = [
         ("activating_agent", act_val_str),
-        ("act_temp", f"{df_row.iloc[0]['act_temp']:.0f} °C"),
-        ("agent_ratio", f"{df_row.iloc[0]['agent_ratio']:.1f} : 1"),
         ("biomass_group", biomass_val_str),
         ("n_doping", ndop_val_str),
-        ("measure_temp", f"{df_row.iloc[0]['measure_temp']:.0f} °C"),
-        ("act_time", f"{df_row.iloc[0]['act_time']:.1f} {time_unit}"),
     ]
+    for col, fmt in [
+        ("act_temp", "{:.0f} °C"),
+        ("agent_ratio", "{:.1f} : 1"),
+        ("measure_temp", "{:.0f} °C"),
+        ("act_time", f"{{:.1f}} {time_unit}"),
+    ]:
+        v = row0[col]
+        if pd.notna(v):
+            cols_to_explain.append((col, fmt.format(v)))
     if meta["level"] == 2:
         for c, unit in [
             ("S_BET", "m²/g"),
@@ -649,7 +673,7 @@ def _compute_local_contributions(
             ("raw_C", "%"),
             ("char_N", "%"),
         ]:
-            v = df_row.iloc[0][c]
+            v = row0[c]
             if pd.notna(v):
                 cols_to_explain.append((c, f"{v:g} {unit}"))
 

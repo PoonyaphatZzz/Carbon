@@ -66,6 +66,8 @@ _CROP_EN_MAP: dict[str, str] = {
     "เปลือกผลไม้": "Fruit Peel",
     "ฟาง-แกลบ-ชานอ้อย": "Straw–Husk–Bagasse",
     "อื่น ๆ": "Other Biomass",
+    "อื่นๆ": "Other Biomass",
+    "อื่น": "Other Biomass",
     "ไม้/อื่นๆ": "Wood / Other Biomass",
     "สาหร่าย": "Algae",
 }
@@ -231,12 +233,12 @@ def _localize_activator(activator: str, lang: str) -> str:
 
 def _replace_thai_phrases_en(text: str) -> str:
     out = text
-    for th_crop in sorted(_CROP_EN_MAP, key=len, reverse=True):
-        if th_crop in out:
-            out = out.replace(th_crop, _CROP_EN_MAP[th_crop])
     for th_phrase, en_phrase in _THAI_TO_EN_PHRASES:
         if th_phrase in out:
             out = out.replace(th_phrase, en_phrase)
+    for th_crop in sorted(_CROP_EN_MAP, key=len, reverse=True):
+        if th_crop in out:
+            out = out.replace(th_crop, _CROP_EN_MAP[th_crop])
     return out
 
 
@@ -276,7 +278,11 @@ def _localize_shap_text(text: str, lang: str) -> str:
     out = _replace_thai_phrases_en(val)
     out = out.replace("Other Factors (Net Residual) increases prediction", "Other factors increase prediction")
     out = out.replace("Other Factors (Net Residual) decreases prediction", "Other factors decrease prediction")
-    return re.sub(r"\s{2,}", " ", out).strip()
+    if _contains_thai(out):
+        out = re.sub(r"[\u0e00-\u0e7f]+(?:\s*[\u0e00-\u0e7f]+)*", "", out)
+        out = re.sub(r"\(\s*\)", "", out)
+    out = re.sub(r"\s{2,}", " ", out).strip()
+    return out or "Additional model factor"
 
 
 def _localize_ratio_str(ratio_str: str, activator: str, ratio_val: Any, lang: str) -> str:
@@ -425,6 +431,23 @@ def _draw_header(pdf: _CarbonPDF, title: str, subtitle: str) -> None:
     pdf.set_text_color(*_C_TEXT)
 
 
+def _safe_float(val: Any, default: float | None = 0.0) -> float | None:
+    if val is None or (isinstance(val, str) and not val.strip()):
+        return default
+    try:
+        num = float(val)
+    except (TypeError, ValueError):
+        return default
+    return default if num != num else num
+
+
+def _fmt_temp(val: Any) -> str:
+    num = _safe_float(val, default=None)
+    if num is None:
+        return "–"
+    return f"{int(num)} °C" if num.is_integer() else f"{num:g} °C"
+
+
 def build_predict_pdf(
     inputs: dict[str, Any],
     res: dict[str, Any],
@@ -469,12 +492,12 @@ def build_predict_pdf(
     left_x = pdf.l_margin
     right_x = left_x + box_w + gap
 
-    meas_temp = inputs.get("meas_temp", 25)
-    uptake_mmol = float(res.get("uptake_mmol_g", 0.0))
-    uptake_mg = float(res.get("uptake_mg_g", 0.0))
-    ci_low = float(res.get("ci80_low", 0.0))
-    ci_high = float(res.get("ci80_high", 0.0))
-    base_val = float(res.get("base_value", 0.0))
+    meas_temp_disp = _fmt_temp(inputs.get("meas_temp", 25))
+    uptake_mmol = float(_safe_float(res.get("uptake_mmol_g"), 0.0) or 0.0)
+    uptake_mg = float(_safe_float(res.get("uptake_mg_g"), 0.0) or 0.0)
+    ci_low = float(_safe_float(res.get("ci80_low"), 0.0) or 0.0)
+    ci_high = float(_safe_float(res.get("ci80_high"), 0.0) or 0.0)
+    base_val = float(_safe_float(res.get("base_value"), 0.0) or 0.0)
 
     # Left box: Predicted uptake
     pdf.set_fill_color(*_C_WHITE)
@@ -486,7 +509,7 @@ def build_predict_pdf(
     pdf.cell(
         box_w - 7,
         4.5,
-        f"Predicted CO2 Uptake (1 bar, {meas_temp} °C)" if is_en else f"ค่าทำนายการดูดซับ CO2 (1 bar, {meas_temp} °C)",
+        f"Predicted CO2 Uptake (1 bar, {meas_temp_disp})" if is_en else f"ค่าทำนายการดูดซับ CO2 (1 bar, {meas_temp_disp})",
     )
     pdf.set_xy(left_x + 3.5, top_y + 8.0)
     pdf.set_font(_FONT_FAMILY, "B", 16)
@@ -603,40 +626,49 @@ def build_predict_pdf(
     crop_disp = _localize_crop_name(str(inputs.get("crop_name", "")), norm_lang)
     is_gas = _is_gas_activator(raw_activator)
 
+    ratio_val = _safe_float(inputs.get("ratio"), default=None)
+    act_time_val = _safe_float(inputs.get("act_time"), default=None)
+    carb_temp_disp = _fmt_temp(inputs.get("carb_temp"))
+    act_temp_disp = _fmt_temp(inputs.get("act_temp"))
+
     if is_en:
-        ratio_str = (
-            "No chemical agent (0.0)"
-            if is_gas
-            else f"{float(inputs.get('ratio', 0.0)):.1f} : 1"
-        )
+        if is_gas:
+            ratio_str = "No chemical agent (0.0)"
+        elif ratio_val is None:
+            ratio_str = "–"
+        else:
+            ratio_str = f"{ratio_val:.1f} : 1"
+        act_time_str = "–" if act_time_val is None else f"{act_time_val:.1f} hours"
         n_txt = "N-doped (e.g., urea)" if inputs.get("n_doped") else "Un-doped"
         input_rows = [
             ("Biomass Feedstock", crop_disp),
             ("Activating Agent", activator_disp),
             ("Nitrogen Doping (N-doping)", n_txt),
             ("Impregnation Ratio (Agent : Biomass)", ratio_str),
-            ("Carbonization Temperature", f"{inputs.get('carb_temp', '')} °C"),
-            ("Activation Temperature", f"{inputs.get('act_temp', '')} °C"),
-            ("Activation Time", f"{float(inputs.get('act_time', 0.0)):.1f} hours"),
-            ("Adsorption Temperature", f"{meas_temp} °C"),
+            ("Carbonization Temperature", carb_temp_disp),
+            ("Activation Temperature", act_temp_disp),
+            ("Activation Time", act_time_str),
+            ("Adsorption Temperature", meas_temp_disp),
         ]
         col1_hdr, col2_hdr = "Parameter", "Specified Value"
     else:
-        ratio_str = (
-            "ไม่ใช้สารเคมี (0.0)"
-            if is_gas
-            else f"{float(inputs.get('ratio', 0.0)):.1f} : 1"
-        )
+        if is_gas:
+            ratio_str = "ไม่ใช้สารเคมี (0.0)"
+        elif ratio_val is None:
+            ratio_str = "–"
+        else:
+            ratio_str = f"{ratio_val:.1f} : 1"
+        act_time_str = "–" if act_time_val is None else f"{act_time_val:.1f} ชั่วโมง"
         n_txt = "เติมไนโตรเจน (เช่น ยูเรีย)" if inputs.get("n_doped") else "ไม่เติมไนโตรเจน"
         input_rows = [
             ("ชีวมวลตั้งต้น", crop_disp),
             ("สารกระตุ้น", activator_disp),
             ("การเติมไนโตรเจน", n_txt),
             ("อัตราส่วนสารกระตุ้นต่อชีวมวล", ratio_str),
-            ("อุณหภูมิคาร์บอไนซ์", f"{inputs.get('carb_temp', '')} °C"),
-            ("อุณหภูมิกระตุ้น", f"{inputs.get('act_temp', '')} °C"),
-            ("เวลากระตุ้น", f"{float(inputs.get('act_time', 0.0)):.1f} ชั่วโมง"),
-            ("อุณหภูมิวัดการดูดซับ", f"{meas_temp} °C"),
+            ("อุณหภูมิคาร์บอไนซ์", carb_temp_disp),
+            ("อุณหภูมิกระตุ้น", act_temp_disp),
+            ("เวลากระตุ้น", act_time_str),
+            ("อุณหภูมิวัดการดูดซับ", meas_temp_disp),
         ]
         col1_hdr, col2_hdr = "ตัวแปร", "ค่าที่กำหนด"
 
@@ -668,7 +700,7 @@ def build_predict_pdf(
     shap_items = [
         item
         for item in res.get("shap_items", [])
-        if abs(round(float(item.get("impact", 0.0)), 2)) > 0
+        if abs(round(float(_safe_float(item.get("impact"), 0.0) or 0.0), 2)) > 0
     ]
     if shap_items:
         pdf.set_font(_FONT_FAMILY, "", 8.7)
@@ -691,7 +723,7 @@ def build_predict_pdf(
                 hdr.cell("ผลกระทบ (mmol/g)")
                 hdr.cell("คำอธิบายเชิงกลไก")
             for item in shap_items:
-                impact = float(item.get("impact", 0.0))
+                impact = float(_safe_float(item.get("impact"), 0.0) or 0.0)
                 row = table.row()
                 row.cell(_localize_shap_text(str(item.get("label", "")), norm_lang))
                 row.cell(f"{impact:+.2f}")

@@ -46,7 +46,11 @@ FARMER_CROPS: list[dict] = [
         "note": "เปลือกผลไม้เหลือทิ้งจากตลาดและโรงงานแปรรูปผลไม้ มีหมู่ฟังก์ชันออกซิเจนตามธรรมชาติ",
         "note_en": "Agro-industrial fruit peel waste naturally rich in oxygen-containing surface functional groups and porous cellulose.",
         "photo_file": "pomelo.jpg",
-        "aliases": ["เปลือกผลไม้ (ส้มโอ ทุเรียน กล้วย)", "Fruit Peel (Pomelo, Durian, Banana)"],
+        "aliases": [
+            "เปลือกผลไม้ (ส้มโอ ทุเรียน กล้วย)",
+            "เปลือกส้มโอ/ผลไม้ (เปลือกผลไม้)",
+            "Fruit Peel (Pomelo, Durian, Banana)",
+        ],
     },
     {
         "id": "straw_husk_bagasse",
@@ -138,7 +142,7 @@ def crop_display_label(crop_name: str, lang: str = "th") -> str:
 
 def crop_group_label(crop_name: str, lang: str = "th") -> str:
     """Return localized material group label for a crop name or group key."""
-    crop = _CROP_BY_KEY.get(crop_name)
+    crop = _find_crop(crop_name)
     if _normalize_lang(lang) == "en":
         if crop:
             return str(crop["group_label_en"])
@@ -158,14 +162,14 @@ def crop_note(crop_name: str, lang: str = "th") -> str:
 
 def crop_name_label(crop_name: str, lang: str = "th") -> str:
     """Return localized crop display name without group prefix."""
-    crop = _CROP_BY_KEY.get(crop_name)
+    crop = _find_crop(crop_name)
     if not crop:
         return crop_name
     return str(crop["name_en"] if _normalize_lang(lang) == "en" else crop["name"])
 
 
 def crop_train_rows(crop_name: str) -> int | None:
-    crop = _CROP_BY_KEY.get(crop_name)
+    crop = _find_crop(crop_name)
     group = crop["model_group"] if crop else _CROP_TO_MODEL_GROUP.get(crop_name, "")
     return TRAIN_ROWS_BY_GROUP.get(group)
 
@@ -179,6 +183,7 @@ _ACTIVATOR_TO_ENGINE: dict[str, str] = {
     "CO2 (กายภาพ)": "CO2",
     "CO2": "CO2",
     "Steam": "Steam",
+    "Other": "Other",
 }
 
 _GAS_ACTIVATORS: tuple[str, ...] = ("CO2", "Steam")
@@ -371,6 +376,10 @@ def _ratio_display(activator: str, ratio: float, lang: str = "th") -> str:
     return f"{ratio:.1f} : 1"
 
 
+def _float_or_default(val: Any, default: float) -> float:
+    return float(default if val is None else val)
+
+
 def _to_engine_inputs(inputs: dict[str, Any]) -> dict[str, Any]:
     """Map ``web/app.py`` UI inputs into ``ml_engine.predict_uptake`` schema."""
     raw_crop = str(inputs.get("crop_name") or inputs.get("biomass") or FARMER_CROPS[0]["name"])
@@ -379,19 +388,19 @@ def _to_engine_inputs(inputs: dict[str, Any]) -> dict[str, Any]:
 
     raw_act = str(inputs.get("activator", "KOH"))
     engine_act = _ACTIVATOR_TO_ENGINE.get(raw_act, raw_act)
-    ratio = 0.0 if _is_gas_activator(engine_act) else float(inputs.get("ratio", 2.5))
+    ratio = 0.0 if _is_gas_activator(engine_act) else _float_or_default(inputs.get("ratio"), 2.5)
 
     payload: dict[str, Any] = {
         "biomass_group": model_group,
         "biomass": raw_crop,
         "activator": engine_act,
         "ratio": ratio,
-        "carb_temp": float(inputs.get("carb_temp", 500)),
-        "act_temp": float(inputs.get("act_temp", 750)),
-        "act_time": float(inputs.get("act_time", 1.5)),
+        "carb_temp": _float_or_default(inputs.get("carb_temp"), 500),
+        "act_temp": _float_or_default(inputs.get("act_temp"), 750),
+        "act_time": _float_or_default(inputs.get("act_time"), 1.5),
         "n_doped": bool(inputs.get("n_doped", False)),
-        "meas_temp": float(inputs.get("meas_temp", 25)),
-        "measure_pressure": float(inputs.get("measure_pressure", 1.0)),
+        "meas_temp": _float_or_default(inputs.get("meas_temp"), 25),
+        "measure_pressure": _float_or_default(inputs.get("measure_pressure"), 1.0),
     }
     for col in ml_engine.LEVEL2_EXTRA_COLS:
         if col in inputs and inputs[col] is not None and inputs[col] != "":
@@ -489,7 +498,9 @@ def _candidate_grid(
     norm_lang = _normalize_lang(lang)
     crop = _resolve_crop(crop_name)
     valid_acts = [a for a in activators if a in _ACTIVATOR_TO_ENGINE] or ["CO2", "Steam", "H3PO4"]
-    capped_temp = max(480, min(880, int(max_temp)))
+    capped_temp = min(880, int(max_temp))
+    if capped_temp < 480:
+        return []
 
     temp_points = sorted({t for t in (500, 550, 600, 650, 700, 750, 800, 850, capped_temp) if t <= capped_temp})
     candidates: list[dict] = []
