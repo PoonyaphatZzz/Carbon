@@ -548,7 +548,7 @@ def _candidate_grid(
                     if extra_inputs:
                         ui_inp.update(extra_inputs)
                     eng_inp = _to_engine_inputs(ui_inp)
-                    res = ml_engine.predict_uptake(eng_inp, level=level, lang=norm_lang)
+                    res = ml_engine.predict_uptake(eng_inp, level=level, lang=norm_lang, include_shap=False)
                     conf_level = str(res["confidence_level"])
                     if conf_level == "ood":
                         continue

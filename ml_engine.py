@@ -728,7 +728,12 @@ def _predict_sigma(art: dict[str, Any], df: pd.DataFrame) -> np.ndarray:
     return np.array([t.predict(X_trans) for t in model.estimators_]).std(0) + eps
 
 
-def predict_uptake(inputs: dict[str, Any], level: int | None = None, lang: str = "th") -> dict[str, Any]:
+def predict_uptake(
+    inputs: dict[str, Any],
+    level: int | None = None,
+    lang: str = "th",
+    include_shap: bool = True,
+) -> dict[str, Any]:
     """Run real trained v2 Level 1 (RF) or Level 2 (RF) prediction with Method D adaptive CI80."""
     is_en = str(lang).strip().lower() == "en"
     norm_lang = "en" if is_en else "th"
@@ -748,7 +753,10 @@ def predict_uptake(inputs: dict[str, Any], level: int | None = None, lang: str =
     ci_high = round(uptake + half_width, 2)
 
     conf_level, ood_reasons, mdist = _assess_domain(df_row, art, meta["raw_activator"], lang=norm_lang)
-    base_value, shap_contributions = _compute_local_contributions(df_row, art, uptake, meta, lang=norm_lang)
+    if include_shap:
+        base_value, shap_contributions = _compute_local_contributions(df_row, art, uptake, meta, lang=norm_lang)
+    else:
+        base_value, shap_contributions = 0.0, []
     status_labels = _STATUS_LABELS_EN if is_en else _STATUS_LABELS
 
     return {

@@ -375,7 +375,7 @@ html, body, h1, h2, h3, h4, p, li, label, input, textarea, button, td, th,
     min-height: 3.1rem !important;
     border-radius: 10px !important;
     padding: 0.65rem 1.25rem !important;
-    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease !important;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.16s ease, box-shadow 0.2s ease !important;
 }}
 .st-key-mode_nav [data-testid="stButton"] button p,
 .st-key-mode_nav [data-testid="stButton"] button span {{
@@ -1319,6 +1319,56 @@ button[data-testid="stBaseButton-primary"] span,
     flex-shrink: 0;
 }}
 
+/* Mode-Switch Entrance Animations & Cohesive Micro-Transitions */
+@keyframes modePanelA {{
+    0% {{
+        opacity: 0;
+        transform: translateY(8px);
+    }}
+    100% {{
+        opacity: 1;
+        transform: translateY(0);
+    }}
+}}
+@keyframes modePanelB {{
+    0% {{
+        opacity: 0;
+        transform: translateY(8px);
+    }}
+    100% {{
+        opacity: 1;
+        transform: translateY(0);
+    }}
+}}
+.st-key-mode_content_panel [data-testid="stElementContainer"]:has(.mode-anim-marker),
+.st-key-mode_content_panel [data-testid="stMarkdownContainer"]:has(.mode-anim-marker) {{
+    display: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}}
+.st-key-mode_content_panel:has(.mode-panel-a) {{
+    animation: modePanelA 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+    will-change: opacity, transform;
+}}
+.st-key-mode_content_panel:has(.mode-panel-b) {{
+    animation: modePanelB 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+    will-change: opacity, transform;
+}}
+
+.result-sheet,
+.conf-banner,
+.shap-panel,
+.sweep-card,
+.crop-note-box,
+.result-empty-card,
+button[kind="primary"],
+button[data-testid="stBaseButton-primary"],
+[data-testid="stButton"] button[kind="primary"],
+.st-key-pred_run_btn button,
+.st-key-pred_run_btn [data-testid="stButton"] button {{
+    transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.16s ease, box-shadow 0.2s ease;
+}}
+
 /* Result Entrance Animations (A/B keyframes replay reliably on click) */
 @keyframes resultRevealA {{
     0% {{
@@ -1415,6 +1465,8 @@ button[data-testid="stBaseButton-primary"] span,
     animation-delay: 0.05s;
 }}
 @media (prefers-reduced-motion: reduce) {{
+    .st-key-mode_content_panel:has(.mode-panel-a),
+    .st-key-mode_content_panel:has(.mode-panel-b),
     .result-reveal-a,
     .result-reveal-b,
     .result-sheet.result-reveal-a,
@@ -1432,6 +1484,24 @@ button[data-testid="stBaseButton-primary"] span,
         opacity: 1 !important;
         transform: none !important;
         will-change: auto !important;
+    }}
+    .st-key-mode_nav [data-testid="stButton"] button,
+    [class*="st-key-stepper_"] [data-testid="stButton"] button,
+    button[kind="primary"],
+    button[data-testid="stBaseButton-primary"],
+    [data-testid="stButton"] button[kind="primary"],
+    .st-key-pred_run_btn button,
+    .st-key-pred_run_btn [data-testid="stButton"] button,
+    .result-sheet,
+    .conf-banner,
+    .shap-panel,
+    .sweep-card,
+    .crop-note-box,
+    .result-empty-card {{
+        transition: none !important;
+    }}
+    [class*="st-key-stepper_"] [data-testid="stButton"] button:active {{
+        transform: none !important;
     }}
 }}
 
@@ -2637,7 +2707,10 @@ _STEPPER_CSS = (
     "{flex:1 1 auto !important;}"
     "[class*='st-key-stepper_'] [data-testid='stButton'] button"
     "{width:1.85rem; min-width:1.85rem; height:1.85rem; min-height:1.85rem; padding:0 !important; border-radius:999px;"
-    "font-weight:700; line-height:1; margin:0;}"
+    "font-weight:700; line-height:1; margin:0;"
+    "transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.16s ease, box-shadow 0.2s ease;}"
+    "[class*='st-key-stepper_'] [data-testid='stButton'] button:active"
+    "{transform: scale(0.95);}"
     "[class*='st-key-stepper_'] [data-testid='stButton'] button p"
     "{font-size:1.05rem; margin:0;}"
     "[class*='st-key-stepper_'] .stepper-label"
@@ -3444,6 +3517,26 @@ def _render_researcher_predict_tab(lang: str = "th") -> None:
         )
 
 
+@st.cache_data(show_spinner=False, max_entries=32)
+def _get_cached_top5(
+    crop_name: str,
+    max_temp: int,
+    activators_tuple: tuple[str, ...],
+    meas_temp: int,
+    lang: str,
+    level: int = 1,
+) -> list[dict[str, Any]]:
+    """Cache top-5 screening results for identical recommendation constraints."""
+    return ui_data.get_researcher_top5(
+        crop_name=crop_name,
+        max_temp=int(max_temp),
+        activators=list(activators_tuple),
+        meas_temp=int(meas_temp),
+        level=int(level),
+        lang=lang,
+    )
+
+
 def _render_researcher_recommend_tab(lang: str = "th") -> None:
     is_en = lang == "en"
     _restore_widget_state("_recommend_state_backup", _RECOMMEND_WIDGET_KEYS)
@@ -3552,13 +3645,13 @@ def _render_researcher_recommend_tab(lang: str = "th") -> None:
             if is_en
             else "กำลังค้นหาสภาวะที่เหมาะสมที่สุด (สูงสุด 5 สูตร)…"
         ):
-            top5 = ui_data.get_researcher_top5(
+            top5 = _get_cached_top5(
                 crop_name=rec_crop,
                 max_temp=int(rec_max_temp),
-                activators=list(rec_acts),
+                activators_tuple=tuple(sorted(str(a) for a in rec_acts)),
                 meas_temp=int(rec_meas_temp),
-                level=int(rec_level),
                 lang=lang,
+                level=int(rec_level),
             )
         st.session_state["rec_last_result"] = {
             "params": current_params,
@@ -3582,13 +3675,13 @@ def _render_researcher_recommend_tab(lang: str = "th") -> None:
             if is_en
             else "กำลังอัปเดตผลแนะนำตามภาษาที่เลือก…"
         ):
-            refreshed_top5 = ui_data.get_researcher_top5(
+            refreshed_top5 = _get_cached_top5(
                 crop_name=saved_params["crop_name"],
                 max_temp=int(saved_params["max_temp"]),
-                activators=list(saved_params["activators"]),
+                activators_tuple=tuple(sorted(str(a) for a in saved_params["activators"])),
                 meas_temp=int(saved_params["meas_temp"]),
-                level=int(saved_params["level"]),
                 lang=lang,
+                level=int(saved_params["level"]),
             )
         last_res = {
             "params": saved_params,
@@ -4034,6 +4127,7 @@ def _switch_mode(target_mode: str) -> None:
     else:
         _backup_widget_state("_recommend_state_backup", _RECOMMEND_WIDGET_KEYS)
     st.session_state["active_mode"] = target_mode
+    st.session_state["mode_anim_nonce"] = int(st.session_state.get("mode_anim_nonce", 0)) + 1
 
 
 def main() -> None:
@@ -4079,10 +4173,18 @@ def main() -> None:
                 args=(MODE_RECOMMEND,),
             )
 
-    if active_mode == MODE_PREDICT:
-        _render_researcher_predict_tab(lang)
-    else:
-        _render_researcher_recommend_tab(lang)
+    with st.container(key="mode_content_panel"):
+        mode_nonce = int(st.session_state.get("mode_anim_nonce", 0))
+        if mode_nonce > 0:
+            mode_cls = "mode-panel-a" if (mode_nonce % 2 == 1) else "mode-panel-b"
+            st.markdown(
+                f"<span class='mode-anim-marker {mode_cls}' aria-hidden='true'></span>",
+                unsafe_allow_html=True,
+            )
+        if active_mode == MODE_PREDICT:
+            _render_researcher_predict_tab(lang)
+        else:
+            _render_researcher_recommend_tab(lang)
 
 
 if __name__ == "__main__":
