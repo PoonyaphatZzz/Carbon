@@ -1346,10 +1346,12 @@ button[data-testid="stBaseButton-primary"] span,
     margin: 0 !important;
     padding: 0 !important;
 }}
+.editorial-masthead.mode-panel-a,
 .st-key-mode_content_panel:has(.mode-panel-a) {{
     animation: modePanelA 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
     will-change: opacity, transform;
 }}
+.editorial-masthead.mode-panel-b,
 .st-key-mode_content_panel:has(.mode-panel-b) {{
     animation: modePanelB 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
     will-change: opacity, transform;
@@ -1465,6 +1467,8 @@ button[data-testid="stBaseButton-primary"],
     animation-delay: 0.05s;
 }}
 @media (prefers-reduced-motion: reduce) {{
+    .editorial-masthead.mode-panel-a,
+    .editorial-masthead.mode-panel-b,
     .st-key-mode_content_panel:has(.mode-panel-a),
     .st-key-mode_content_panel:has(.mode-panel-b),
     .result-reveal-a,
@@ -2042,8 +2046,13 @@ def _render_masthead(lang: str = "th") -> None:
         else "จากวัสดุเกษตรไทยสู่โครงสร้างรูพรุนระดับไมโครพอร์"
     )
 
+    lang_nonce = int(st.session_state.get("lang_anim_nonce", 0))
+    anim_cls = ""
+    if lang_nonce > 0:
+        anim_cls = " mode-panel-a" if (lang_nonce % 2 == 1) else " mode-panel-b"
+
     st.markdown(
-        "<header class='editorial-masthead'>"
+        f"<header class='editorial-masthead{anim_cls}'>"
         "<div class='masthead-grid'>"
         "<div>"
         "<div class='editorial-rule'></div>"
@@ -4095,6 +4104,8 @@ def _switch_lang(target_lang: str) -> None:
     else:
         _backup_widget_state("_recommend_state_backup", _RECOMMEND_WIDGET_KEYS)
     st.session_state["ui_lang"] = norm
+    st.session_state["mode_anim_nonce"] = int(st.session_state.get("mode_anim_nonce", 0)) + 1
+    st.session_state["lang_anim_nonce"] = int(st.session_state.get("lang_anim_nonce", 0)) + 1
 
 
 def _render_lang_toggle(lang: str) -> None:
